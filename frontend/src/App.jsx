@@ -1,12 +1,32 @@
-// Placeholder screen confirming the frontend runs. Real pages come in later phases.
-function App() {
+import { Route, Routes } from 'react-router-dom';
+import PublicLayout from './components/layout/PublicLayout.jsx';
+import AdminLayout from './components/admin/AdminLayout.jsx';
+import ProtectedRoute from './components/admin/ProtectedRoute.jsx';
+import HomePage from './pages/HomePage.jsx';
+import SubmitStoryPage from './pages/SubmitStoryPage.jsx';
+import AdminLoginPage from './pages/AdminLoginPage.jsx';
+import AdminDashboardPage from './pages/AdminDashboardPage.jsx';
+import SubmissionDetailPage from './pages/SubmissionDetailPage.jsx';
+import NotFoundPage from './pages/NotFoundPage.jsx';
+
+// All application routes in one place.
+export default function App() {
   return (
-    <main className="min-h-screen flex flex-col items-center justify-center bg-amber-50 text-stone-800 p-6">
-      <h1 className="text-3xl font-bold">Kadak Chai Co.</h1>
-      <p className="mt-2 text-lg">#MyChaiBreak AI Campaign Platform</p>
-      <p className="mt-6 text-sm text-stone-500">Project setup complete. Features coming soon.</p>
-    </main>
+    <Routes>
+      <Route element={<PublicLayout />}>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/submit" element={<SubmitStoryPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+
+      <Route path="/admin/login" element={<AdminLoginPage />} />
+
+      <Route element={<ProtectedRoute />}>
+        <Route element={<AdminLayout />}>
+          <Route path="/admin" element={<AdminDashboardPage />} />
+          <Route path="/admin/submissions/:id" element={<SubmissionDetailPage />} />
+        </Route>
+      </Route>
+    </Routes>
   );
 }
-
-export default App;
