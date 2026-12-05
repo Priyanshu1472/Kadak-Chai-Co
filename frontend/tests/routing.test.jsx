@@ -1,9 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import App from '../src/App.jsx';
 import { TEST_ADMIN, installFakeAdminApi, makeSubmission } from './fakeAdminApi.js';
+import { installFakeStoriesApi } from './fakeStoriesApi.js';
 
 function renderAt(path) {
   render(
@@ -15,6 +16,11 @@ function renderAt(path) {
 }
 
 describe('routing', () => {
+  // Public pages load the story wall; admin tests replace this with their own fake.
+  beforeEach(() => {
+    installFakeStoriesApi();
+  });
+
   it('renders the home page', () => {
     renderAt('/');
     expect(screen.getByRole('heading', { level: 1, name: /every cup has a story/i })).toBeInTheDocument();
