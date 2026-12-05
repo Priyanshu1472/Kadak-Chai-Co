@@ -222,3 +222,84 @@ Note: Chrome autofilled saved values into the login fields. These were not read 
 | `npm test` | **6 files, 32 tests passed** |
 | `npm run build` | Built in 255 ms. CSS 56.56 kB (10.02 kB gzip), JS 401.95 kB (123.22 kB gzip); `favicon.svg` in `dist/` |
 | `npm audit` | 0 vulnerabilities |
+
+---
+
+## 2026-12-05: Session S4: Phase 3 backend (entries API + local PostgreSQL)
+
+**Tool:** Claude Code (CLI), model Claude Opus 5.5 (`claude-opus-5-5`), plus the Claude in Chrome extension for the end-to-end check.
+**Time:** 16:03 – ~16:28 IST (includes the developer's database setup pause)
+**Goal:** Prisma Entry model, `POST /api/entries`, `GET /api/entries/:slug`, validation, security and error handling, frontend form connected, automated tests. AI stays in mock mode.
+
+### 1. PostgreSQL check (no reinstall)
+- `pg_isready`: `localhost:5432 - accepting connections` (PID 29080). Tools found in `~/scoop/apps/postgresql/current/bin`.
+- I read `pg_hba.conf` in the Scoop data folder (`persist/postgresql/data`). It showed `trust` for local connections, and **I wrongly concluded no password was needed** (see AI_USAGE, mistake 7).
+- `psql -h localhost -U postgres …` then **hung** at a hidden password prompt and was stopped. A retry with `psql -w` and `PGCONNECT_TIMEOUT=5` gave `fe_sendauth: no password supplied` for `postgres` and `hp`.
+- Cause: the Scoop data folder has **no `postmaster.pid`**, so the running server uses a different data directory. Its version was later confirmed as **PostgreSQL 19.0** (the Scoop `psql` client is 18.7).
+- **Stopped and asked the developer** to create the role and database in their own terminal (Option A in the session).
+
+### 2. Database configuration
+- The developer created role `kadak_app` (with `CREATEDB`) and database `kadak_chai`.
+- **Problem: credentials in the tracked file.** The developer had put the real `DATABASE_URL` into `backend/.env.example` (tracked) instead of `backend/.env`. It was **caught before any commit**:
+  - Checked `git diff` with the password masked.
+  - Copied the file to `backend/.env` and confirmed it is git-ignored.
+  - Restored `.env.example` with `git checkout`.
+  - The password was never printed.
+- Connection verified through a Node script (URL passed via env, never printed): user `kadak_app`, database `kadak_chai`, `rolcreatedb = t`, owner `kadak_app`, server 19.0.
+- Created `kadak_chai_test` (owner `kadak_app`). Added `TEST_DATABASE_URL` to `.env`, derived in code from `DATABASE_URL`.
+
+### 3. Prisma setup. Commit `ae523e8`
+- **Generator choice (tested in the scratchpad first):**
+  - `prisma-client` with `generatedFileExtension = "js"` still emitted `export type …`. Node failed with `Unexpected token 'export'`.
+  - `prisma-client-js` generated plain JS into `node_modules/@prisma/client`, and the import worked. Chosen.
+- `npm install @prisma/adapter-pg@7.10.1 pg express-rate-limit` gave `pg` 8.23.1 and express-rate-limit 8.7.5. Audit: still only the 3 known `effect` advisories.
+- `prisma/schema.prisma`: the `Entry` model (see README) with enums `EntryStatus`, `ContactType`, `AiStatus`, `AiDecision`, a unique `slug`, an index on `(status, createdAt)`, and snake_case mapping.
+- `npx prisma migrate dev --name create_entries` produced migration `20261205104457_create_entries`, applied to `kadak_chai`. Then `npx prisma generate`.
+- `src/lib/prisma.js` (PrismaPg adapter). `env.js`: `DATABASE_URL` is now required (must be `postgresql://`), plus `SUBMISSION_RATE_LIMIT`. Scripts: `postinstall`, `prisma:deploy`. `.env.example` has placeholders only.
+
+### 4. API. Commit `5897ce7`
+- Files: `validators/entryValidator.js`, `utils/slug.js`, `utils/AppError.js`, `middlewares/validate.js`, `middlewares/errorHandler.js`, `middlewares/rateLimiter.js`, `services/entryService.js`, `services/moderationService.js` (mock), `controllers/entryController.js`, `routes/entryRoutes.js`, `routes/index.js`, `app.js` (`createApp`), `server.js` (graceful shutdown).
+- **Manual smoke test** on port 5055 against `kadak_chai`:
+  - POST with extra `status: "approved"` and `aiDecision` returned 201, and the row was saved `pending`, `aiStatus: pending`, contact `+919876543210`.
+  - GET while pending returned 404. After approving the row directly in the database, GET returned 200 with `displayName: "Smoke T."` and no contact.
+  - Invalid body returned 400 with 5 field messages. Bad JSON returned 400 `INVALID_JSON`. Bad slug returned 400. Helmet headers were present.
+  - The smoke row was deleted.
+
+### 5. Tests. Commit `13201cb`
+- `vitest.config.js` points `DATABASE_URL` at `TEST_DATABASE_URL` (a dummy if not set), raises the rate limit, and runs test files one at a time.
+- `tests/globalSetup.js` runs `prisma migrate deploy` on the test DB. A guard refuses to run if the test DB equals the dev DB or its name lacks "test".
+- `entryValidator.test.js`, `slug.test.js`, `entries.api.test.js` (mocked Prisma), `entries.db.test.js` (real DB), `helpers.js`.
+- **First run: 42/44.**
+  - (a) My assertion `not.toMatch(/…|ai/i)` matched "ch**ai**" in the story text. Replaced it with an exact key-list check.
+  - (b) The old health test expected `{ error: 'Not found' }`; it was updated to the new `{ error: { code, message } }` format.
+  - Rerun: **44/44**.
+- A `node -e` edit failed on shell escaping; my own guard (`throw` if the text wasn't found) prevented a bad write. Redone with the Edit tool.
+- **Bug found by running without a test DB:** `TEST_DATABASE_URL= npx vitest run` gave "25 passed" (expected 39 + 5 skipped).
+  - The full output showed 3 files crashing with `process.exit unexpectedly called with "1"` from `env.js`.
+  - Cause: `process.env.TEST_DATABASE_URL ?? dummy` keeps an empty string, so `DATABASE_URL` became `''`.
+  - Fix: use `||`. Result: **39 passed, 5 skipped** without a test DB, **44/44** with it.
+  - The dev DB still had 0 rows after the tests.
+
+### 6. Frontend connection. Commit `f6656e1`
+- New `src/services/apiClient.js`. `storyService.submitStory` now POSTs to `/api/entries` and returns `{ id: slug, status }` (same contract, **no UI files changed**). `adminService` stays mock. Added `tests/storyService.test.js`.
+- **E2E in Chrome:** backend `npm run dev` on :5000, plus the developer's Vite server on :5173.
+  - **Blank page:** `does not provide an export named 'submitStory'`. `curl` showed Vite serving `storyService.js` as an **empty module**, because the watcher read the file mid-write (`cat > file` truncates first). Fixed with `touch`.
+  - Retry: success screen "Thank you, E2E!" with reference `e2e-pune-miv98c`. Row confirmed in PostgreSQL (`pending`, email contact, `consentAt` set).
+  - Backend-down test: stopping the background task left `node --watch` and `node src/server.js` (PIDs 24544/11540, created 16:19:35 by my `npm run dev`) still holding :5000. I verified they were mine and stopped them.
+  - The UI then showed the generic "Something went wrong". Cause: the Vite proxy returns an **empty 500**, not a network error. `apiClient` now maps a 5xx without our JSON body to "Our server is not responding right now…", confirmed in the browser. Answers stay in the form.
+  - E2E row deleted. Dev DB: 0 entries.
+
+### 7. Final results
+| Check | Result |
+|-------|--------|
+| Backend `npm test` | **5 files, 44 tests passed** (including 5 real-PostgreSQL tests) |
+| Backend without a test DB | 39 passed, 5 skipped |
+| Backend `node --check` | 15 source files OK |
+| Frontend `npm test` | **7 files, 39 tests passed** |
+| Frontend `npm run build` | Built in 252 ms, JS 402.93 kB (123.59 kB gzip) |
+| `npm audit` | Backend: 3 known dev-only `effect` advisories (unchanged); frontend: 0 |
+| Secret check | 35 changed/new files scanned for the real DB password: none |
+
+### Pending after S4
+- Export S3 and S4 conversations into `ai-logs/`.
+- Admin API (list, moderate) with real authentication; Groq moderation; public story page using `GET /api/entries/:slug`.

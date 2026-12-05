@@ -1,7 +1,7 @@
 {
   "candidate": "Priyanshu Arora",
   "project": "Kadak Chai Co. – #MyChaiBreak AI Campaign Platform",
-  "total_hours": 0.65,
+  "total_hours": 1.07,
   "sessions": [
     {
       "id": "S1",
@@ -163,7 +163,9 @@
       "commits": [
         "bd9b6a4 docs(ai-logs): add exported S1 and S2 Claude Code conversations",
         "6439b5c feat(frontend): add Kadak Chai branded SVG favicon and page meta",
-        "cac094d feat(frontend): redesign hero with realistic animated chai cup"
+        "cac094d feat(frontend): redesign hero with realistic animated chai cup",
+        "74ea3e5 docs: record S3 favicon and chai-cup session",
+        "3bc21e1 docs: keep AI mistakes in chronological order"
       ],
       "files": [
         "ai-logs/S1-claude-code.md",
@@ -206,6 +208,104 @@
         }
       ],
       "written_by_hand": []
+    },
+    {
+      "id": "S4",
+      "date": "2026-12-05",
+      "tool": "Claude Code (CLI) + Claude in Chrome extension",
+      "model": "claude-opus-5-5",
+      "start_time": "16:03 +05:30",
+      "end_time": "16:28 +05:30",
+      "hours": 0.42,
+      "goal": "Phase 3 backend: local PostgreSQL setup, Prisma Entry model, POST /api/entries, GET /api/entries/:slug (approved only), validation/security/error handling, mock AI moderation, frontend form connected, automated tests.",
+      "log_file": "ai-logs/S4-claude-code.md",
+      "commits": [
+        "ae523e8 feat(backend): add Prisma Entry model, initial migration and DB client",
+        "5897ce7 feat(backend): implement POST /api/entries and GET /api/entries/:slug",
+        "13201cb test(backend): add validation, API, error and real-database tests",
+        "f6656e1 feat(frontend): connect story submission form to POST /api/entries"
+      ],
+      "files": [
+        "backend/prisma/schema.prisma",
+        "backend/prisma/migrations/20261205104457_create_entries/migration.sql",
+        "backend/prisma/migrations/migration_lock.toml",
+        "backend/package.json",
+        "backend/package-lock.json",
+        "backend/.env.example",
+        "backend/.gitignore",
+        "backend/src/config/env.js",
+        "backend/src/lib/prisma.js",
+        "backend/src/app.js",
+        "backend/src/server.js",
+        "backend/src/routes/index.js",
+        "backend/src/routes/entryRoutes.js",
+        "backend/src/controllers/entryController.js",
+        "backend/src/services/entryService.js",
+        "backend/src/services/moderationService.js",
+        "backend/src/middlewares/validate.js",
+        "backend/src/middlewares/errorHandler.js",
+        "backend/src/middlewares/rateLimiter.js",
+        "backend/src/validators/entryValidator.js",
+        "backend/src/utils/AppError.js",
+        "backend/src/utils/slug.js",
+        "backend/vitest.config.js",
+        "backend/tests/* (globalSetup, helpers, entryValidator, slug, entries.api, entries.db, health)",
+        "frontend/src/services/apiClient.js",
+        "frontend/src/services/storyService.js",
+        "frontend/tests/storyService.test.js",
+        "README.md",
+        "DEVELOPMENT_LOG.md",
+        "AI_USAGE.md",
+        "AI_SESSIONS.json",
+        "ai-logs/README.md"
+      ],
+      "kept": [
+        "Entry model, migration and layered backend structure as generated",
+        "prisma-client-js generator + @prisma/adapter-pg (chosen after testing prisma-client output)",
+        "Separate kadak_chai_test database with safety guard",
+        "Frontend storyService keeping the { id, status } contract so no UI files changed"
+      ],
+      "changed": [
+        "vitest.config.js: ?? -> || so an empty TEST_DATABASE_URL skips DB tests instead of crashing",
+        "DB test privacy assertion: regex replaced by exact key list",
+        "health test updated to the new error envelope",
+        "apiClient: 5xx without JSON body mapped to \"server not responding\" after E2E check"
+      ],
+      "rejected": [
+        "AI assumption that the local server needed no password (trust) - wrong data directory",
+        "Prisma 7 'prisma-client' generator (emits TypeScript, even with generatedFileExtension js)",
+        "npm audit fix --force (would downgrade Prisma to 6.12.0)"
+      ],
+      "mistakes_caught": [
+        {
+          "mistake": "Concluded trust auth from pg_hba.conf of a data directory the running server does not use",
+          "how_caught": "psql hung; psql -w returned fe_sendauth: no password supplied; no postmaster.pid in that folder",
+          "fix": "Stopped and had the developer create role/database and .env credentials"
+        },
+        {
+          "mistake": "vitest.config.js used ?? so empty TEST_DATABASE_URL made DATABASE_URL empty and env.js exited",
+          "how_caught": "Ran suite without test DB: 25 passed instead of 39+5 skipped; full output showed 3 crashed files",
+          "fix": "Use ||; verified both modes"
+        },
+        {
+          "mistake": "Privacy assertion regex /ai/ matched \"chai\" in story text",
+          "how_caught": "Failing test output",
+          "fix": "Exact key-list assertion"
+        },
+        {
+          "mistake": "Truncate-then-write shell edit made the running Vite server cache an empty storyService.js (blank page)",
+          "how_caught": "E2E browser test + curl of served module",
+          "fix": "touch files; use atomic edits while dev server runs"
+        },
+        {
+          "mistake": "Stopping the background npm task left node --watch and server process on port 5000",
+          "how_caught": "netstat before backend-down test",
+          "fix": "Verified PIDs were own (creation time) and stopped them"
+        }
+      ],
+      "written_by_hand": [
+        "Developer created PostgreSQL role kadak_app and database kadak_chai and wrote DATABASE_URL (credentials never shared with the AI)"
+      ]
     }
   ]
 }

@@ -11,6 +11,7 @@ An honest record of how AI tools were used on this project. Only real prompts, m
 | S1 | 2026-12-05 | Claude Code (CLI, Windows) | Claude Opus 5.5 (`claude-opus-5-5`) | Repo inspection, frontend/backend scaffolding, config, documentation |
 | S2 | 2026-12-05 | Claude Code (CLI, Windows) + Claude in Chrome extension | Claude Opus 5.5 (`claude-opus-5-5`) | Frontend UI components/pages, tests, browser-based responsive checks, documentation |
 | S3 | 2026-12-05 | Claude Code (CLI, Windows) + Claude in Chrome extension | Claude Opus 5.5 (`claude-opus-5-5`) | SVG favicon, animated hero chai cup, animation/responsive checks, splitting the exported logs, documentation |
+| S4 | 2026-12-05 | Claude Code (CLI, Windows) + Claude in Chrome extension | Claude Opus 5.5 (`claude-opus-5-5`) | PostgreSQL diagnosis, Prisma model/migration, entries API, security/error handling, backend tests, frontend API connection, E2E check, documentation |
 
 Planned: the Groq API will be used *inside the product* (a runtime feature) in a later phase. That is not a development tool, so it is not counted here.
 
@@ -48,6 +49,17 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 > 3. Verification: check the favicon, test the animation on desktop and mobile, ensure nothing breaks, run the production build …
 
 *(Shortened here. The full text will be in `ai-logs/S3-claude-code.md`.)*
+
+### Prompt 4 (S4): Backend development
+> Start Phase 3: Backend Development for Kadak Chai Co. First inspect the existing project structure … Reuse existing code and dependencies.
+>
+> Tech stack: Node.js + Express.js, local PostgreSQL 18.7 (already installed through Scoop on Windows), Prisma ORM, JavaScript, Zod.
+>
+> Tasks: check whether the local PostgreSQL server is running … configure DATABASE_URL in backend/.env, never expose or commit credentials … Prisma campaign entry model … POST /api/entries with Zod validation and persistence … GET /api/entries/:slug for approved public entries only … error handling, security middleware … AI moderation in mock/pending mode … connect the existing frontend form without changing the completed UI … tests for validation, successful submission, database errors, duplicate slugs and public entry access.
+>
+> If PostgreSQL is not running or database credentials are unavailable, stop and guide me through the setup instead of assuming it works.
+
+*(Shortened here. The full text will be in `ai-logs/S4-claude-code.md`.)*
 
 *More prompts will be added as later sessions happen (target: 3–5 important prompts in total).*
 
@@ -87,6 +99,27 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 - **How it was caught:** Screenshot review of the 375 px and 768 px iframes.
 - **Fix:** On phones the card sits lower and narrower; tablet and desktop are unchanged.
 
+### Mistake 7 (S4): Wrong conclusion about database authentication
+- **What happened:** The AI read `pg_hba.conf` in the Scoop data folder, saw `trust`, and concluded no password was needed. The running server actually used a different data directory and required a password, so the next `psql` call hung at a hidden password prompt.
+- **How it was caught:** The hang, then `psql -w` returned `fe_sendauth: no password supplied`. The Scoop folder had no `postmaster.pid`, which proved it wasn't the active data directory.
+- **Fix:** Stopped and asked the developer to create the role and database themselves, as the prompt required. **Lesson:** confirm which instance is running (`postmaster.pid`, `data_directory`) before trusting its config files.
+
+### Mistake 8 (S4): Test config broke when `TEST_DATABASE_URL` was empty
+- **What happened:** `vitest.config.js` used `process.env.TEST_DATABASE_URL ?? dummyUrl`. An empty `TEST_DATABASE_URL=` (the normal "no test DB" setup) stayed `''`, `DATABASE_URL` became empty, and env validation called `process.exit(1)` in 3 test files.
+- **How it was caught:** Deliberately running the suite without a test DB. The count was 25 instead of 39 passed + 5 skipped. The first `grep` of the output hid the failures, and the full output showed them.
+- **Fix:** `||` instead of `??`. Verified both modes (44/44 with the DB; 39 + 5 skipped without).
+
+### Mistake 9 (S4): Test assertion that matched normal story text
+- The AI checked that the public response contained no private fields with `not.toMatch(/…|ai/i)`. "ai" also matches "ch**ai**", so a correct response failed. Caught by the failing test's output; replaced with an exact key-list assertion.
+
+### Mistake 10 (S4): Shell write caused the dev server to serve an empty module
+- **What happened:** The AI rewrote `storyService.js` with `cat > file` (truncate, then write) while the developer's Vite dev server was running. Vite's watcher read the empty file and kept serving an empty module, so the app rendered a blank page ("does not provide an export named 'submitStory'").
+- **How it was caught:** During the end-to-end browser test. Unit tests and the build passed, because they read the file from disk. `curl` of the served module showed an empty body.
+- **Fix:** `touch` the files to trigger a reload. **Lesson:** prefer atomic edits (the Edit tool) while a dev server is watching.
+
+### Mistake 11 (S4): Stopping the background task left the backend running
+- Stopping the `npm run dev` background task left the `node --watch` process and its child on port 5000 (Windows doesn't kill child processes here). Caught with `netstat` before testing the "backend down" case. The PIDs were verified as the AI's own (created at the moment it started the server) and then stopped.
+
 ### Avoided problem (not counted as a mistake)
 - Before running `prisma init` in the repo, the AI ran it in a temporary folder first. It produced a TypeScript config and extra agent-skill folders, so the AI wrote `prisma.config.js` by hand instead.
 
@@ -99,5 +132,6 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 | S1 | *(none yet)* All S1 files were generated by Claude Code. The developer is reviewing them. | – |
 | S2 | *(none yet)* All S2 UI code, tests and docs were generated by Claude Code. The developer is reviewing them. | – |
 | S3 | *(none yet)* Favicon, ChaiCup and docs were generated by Claude Code. The developer ran `/export` for the logs. | – |
+| S4 | Database setup only: the developer created the `kadak_app` role and the `kadak_chai` database, and wrote the `DATABASE_URL` themselves (credentials never shared with the AI). All backend code, tests and docs were generated by Claude Code. | Developer |
 
 *The developer should list here any file or section they write or rewrite themselves in later sessions.*
