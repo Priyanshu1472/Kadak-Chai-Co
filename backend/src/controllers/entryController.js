@@ -2,11 +2,20 @@
 import { createEntry, getPublicEntry } from '../services/entryService.js';
 import { AppError } from '../utils/AppError.js';
 
+const SUBMIT_MESSAGES = {
+  approved: 'Thank you! Your story has been approved and is now part of #MyChaiBreak.',
+  rejected: 'Thank you for sharing. Unfortunately, your story does not meet our campaign guidelines.',
+  pending_review: 'Thank you! Your story has been received and will be reviewed by our team.',
+  pending: 'Thank you! Your story has been received and will be reviewed by our team.',
+};
+
 export async function submitEntry(req, res) {
-  const entry = await createEntry(req.validated.body);
+  // AI moderation runs automatically inside createEntry.
+  // req.app.locals.moderateStory is set by createApp (tests can replace it).
+  const entry = await createEntry(req.validated.body, { moderate: req.app.locals.moderateStory });
   res.status(201).json({
     entry,
-    message: 'Thank you! Your story has been received and will be reviewed by our team.',
+    message: SUBMIT_MESSAGES[entry.status] ?? SUBMIT_MESSAGES.pending,
   });
 }
 

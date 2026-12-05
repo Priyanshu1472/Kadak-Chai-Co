@@ -7,12 +7,16 @@ import { env } from './config/env.js';
 import { createRoutes } from './routes/index.js';
 import { createSubmissionLimiter } from './middlewares/rateLimiter.js';
 import { errorHandler, notFound } from './middlewares/errorHandler.js';
+import { moderateStory as defaultModerator } from './services/moderationService.js';
 
 /**
- * @param {{ submissionRateLimit?: number }} [options] - lets tests use a different rate limit
+ * @param {object} [options] - lets tests change behaviour
+ * @param {number} [options.submissionRateLimit] - max submissions per IP per 15 minutes
+ * @param {(story: string) => Promise<object>} [options.moderateStory] - AI moderator
  */
-export function createApp({ submissionRateLimit = env.SUBMISSION_RATE_LIMIT } = {}) {
+export function createApp({ submissionRateLimit = env.SUBMISSION_RATE_LIMIT, moderateStory = defaultModerator } = {}) {
   const app = express();
+  app.locals.moderateStory = moderateStory;
 
   app.use(helmet());
   app.use(cors({ origin: env.CLIENT_URL }));

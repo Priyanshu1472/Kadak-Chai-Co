@@ -2,7 +2,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { createEntrySlug } from '../utils/slug.js';
-import { moderateEntry } from './moderationService.js';
+import { moderateStory } from './moderationService.js';
 
 const MAX_SLUG_ATTEMPTS = 3;
 
@@ -17,19 +17,16 @@ export function isSlugConflict(error) {
  * Saves a new entry with status "pending".
  * Retries with a fresh slug if the random slug already exists.
  */
-export async function createEntry(data) {
-  const aiFields = moderateEntry(data);
-
+async function insertEntry(data) {
   for (let attempt = 1; attempt <= MAX_SLUG_ATTEMPTS; attempt += 1) {
     try {
       return await prisma.entry.create({
         data: {
           ...data,
-          ...aiFields,
           slug: createEntrySlug(data.fullName, data.city),
           consentAt: new Date(),
         },
-        select: { slug: true, status: true, createdAt: true },
+        select: { id: true, slug: true, status: true, createdAt: true },
       });
     } catch (error) {
       if (isSlugConflict(error) && attempt < MAX_SLUG_ATTEMPTS) continue;
@@ -38,6 +35,34 @@ export async function createEntry(data) {
   }
   // Unreachable: the loop either returns or throws.
   throw new Error('Could not create entry');
+}
+
+/**
+ * Creates an entry and moderates it automatically.
+ * 1. The story is saved first (status "pending"), so it is never lost.
+ * 2. The AI moderates ONLY the story text. The moderator never throws: if the
+ *    AI fails, it returns status "pending_review".
+ * 3. The AI result is saved. If that update fails, the entry stays "pending"
+ *    and the user still gets a success response (the story is safely stored).
+ *
+ * @param {object} data - validated request body
+ * @param {{ moderate?: (story: string) => Promise<object> }} [options]
+ * @returns {Promise<{ slug: string, status: string, createdAt: Date }>}
+ */
+export async function createEntry(data, { moderate = moderateStory } = {}) {
+  const { id, ...entry } = await insertEntry(data);
+
+  const aiFields = await moderate(data.story);
+  try {
+    return await prisma.entry.update({
+      where: { id },
+      data: aiFields,
+      select: { slug: true, status: true, createdAt: true },
+    });
+  } catch (error) {
+    console.error('[entries] Could not save the AI moderation result:', error.code ?? error.name);
+    return entry;
+  }
 }
 
 /** Shortens "Ananya Rao" to "Ananya R." for public display. */
@@ -54,10 +79,24 @@ export function toDisplayName(fullName) {
 export async function getPublicEntry(slug) {
   const entry = await prisma.entry.findFirst({
     where: { slug, status: 'approved' },
-    select: { slug: true, fullName: true, city: true, story: true, createdAt: true },
+    select: {
+      slug: true,
+      fullName: true,
+      city: true,
+      story: true,
+      aiCategory: true,
+      aiCaption: true,
+      createdAt: true,
+    },
   });
   if (!entry) return null;
 
-  const { fullName, ...publicFields } = entry;
-  return { ...publicFields, displayName: toDisplayName(fullName) };
+  const { fullName, aiCategory, aiCaption, ...publicFields } = entry;
+  return {
+    ...publicFields,
+    displayName: toDisplayName(fullName),
+    // Public AI extras (null for entries approved without AI).
+    category: aiCategory,
+    caption: aiCaption,
+  };
 }
