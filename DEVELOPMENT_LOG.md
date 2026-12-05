@@ -177,3 +177,48 @@ Note: Chrome autofilled saved values into the login fields. These were not read 
 ### Pending after S2
 - Export S1 and S2 conversations to `ai-logs/`.
 - Backend API, database models, real admin auth, Groq moderation.
+
+---
+
+## 2026-12-05: Session S3: Favicon and hero chai-cup redesign
+
+**Tool:** Claude Code (CLI), model Claude Opus 5.5 (`claude-opus-5-5`), plus the Claude in Chrome extension for browser checks.
+**Time:** 14:57 – ~15:08 IST
+**Goal:** Add a branded favicon. Redesign the hero cup as a realistic animated cup of chai without breaking existing features.
+
+### 1. AI logs. Commit `bd9b6a4`
+- The developer ran `/export`. Only `ai-logs/S1-claude-code.md` was written, and it contains **both S1 and S2** (one continuous conversation). The `/export ai-logs/S2-claude-code.md` command reported success but no file existed anywhere on disk.
+- Split the file at line 529 (first line of the S2 prompt) into `S1-claude-code.md` (528 lines) and `S2-claude-code.md` (2,870 lines). Verified with `cat S1 S2 | cmp - original` (byte-identical, no content changed).
+- Privacy scan: no personal email, keys or passwords. Only fictional `@example.com` mock addresses.
+
+### 2. Favicon. Commit `6439b5c`
+- Added `frontend/public/favicon.svg` (amber gradient tile, cream cup, chai surface, steam). Linked it in `index.html` with `theme-color` and `description` meta tags. Removed `public/.gitkeep`.
+- Check: the served HTML contains `<link rel="icon" type="image/svg+xml" href="/favicon.svg">`, and `/favicon.svg` returns `200 image/svg+xml` (1,268 bytes). The build copies it to `dist/`.
+- Visual check at 16/32/128 px and on light and dark tab-bar mockups. **Note:** in the automated Chrome tab, `link[rel=icon]` read back as a `data:` arrow icon. The Claude in Chrome extension replaces the favicon of tabs it controls, so the real tab icon must be confirmed in a normal browser tab.
+
+### 3. Hero chai cup. Commit `cac094d`
+- New `src/components/home/ChaiCup.jsx`: an inline SVG with a shaded ceramic cup and saucer, milky chai (radial gradient, malai ring, masala specks, shimmer highlight), a KADAK band, and cardamom and cinnamon garnish. Five steam wisps with a vertical fade gradient and blur. Gradient ids come from `useId()` with unsafe characters stripped.
+- `src/index.css`: `.chai-*` classes and keyframes (`chai-steam-rise`, `chai-steam-flow`, `chai-shimmer`, `chai-glow`). Hovering lifts the cup and brightens the steam. Under `prefers-reduced-motion` the cup animations are off, the steam is static and visible, and there is no lift. Removed the old `--animate-steam` / `@keyframes steam`.
+- `Hero.jsx`: the visual now sits on a dark warm backdrop with a light pool. The story card sits lower and narrower on phones.
+- `tests/ChaiCup.test.jsx`: decorative `aria-hidden`, 5 wisps, unique url-safe ids, and every `url(#…)` reference resolves.
+
+**Error 1: shell command substitution mangled a code comment.** I wrote the Hero edit through a `node -e` script inside bash. A comment containing backticks (`` `group` ``) was run by bash as a command (`group: No such file or directory`), leaving the comment as `//  lets the cup react…`. Caught from the bash error and by inspecting the line. Fixed with the Edit tool.
+
+**Problem 2: the story card covered the saucer on phones.** The 375 px screenshot showed the card hiding the left half of the saucer and the cardamom. Fix: `-bottom-12 max-w-[12.5rem] p-3.5` below `sm`; `sm` and above unchanged.
+
+**False alarm: "2 animations running" under the reduced-motion check.** On a re-check they were the cup and steam hover-out *transitions*, still finishing because the mouse had just moved away. A clean re-check showed 0 running animations.
+
+### 4. Verification
+| Check | Result |
+|-------|--------|
+| Dev server | The developer's own Vite server (PID 9772, started 14:48) was already on :5173, so my `--strictPort` instance exited ("vite:command-lock"). I used the existing server and did not stop it. |
+| Animations (desktop) | 12 SVG animations running (5 rise, 5 flow, shimmer, glow); **60 fps** measured over 2 s; frames 1.5 s apart show the steam moving |
+| Hover | `.chai-cup` transform `translateY(-6px)`, steam opacity 1 |
+| Reduced motion (the real media-query rules applied unconditionally) | 0 SVG animations running; wisps `animation: none`, opacity 1 (static steam visible) |
+| Mobile | Screenshots at 320, 375 and 768 px: cup, steam and saucer visible |
+| Overflow regression | 6 routes × 7 widths (320–1440): **42/42 ok** |
+| Navigation | Navbar "Stories" → `/#stories` scrolled to the section; CTA → `/submit`; empty submit shows 5 errors |
+| Console | No errors or warnings after reload |
+| `npm test` | **6 files, 32 tests passed** |
+| `npm run build` | Built in 255 ms. CSS 56.56 kB (10.02 kB gzip), JS 401.95 kB (123.22 kB gzip); `favicon.svg` in `dist/` |
+| `npm audit` | 0 vulnerabilities |

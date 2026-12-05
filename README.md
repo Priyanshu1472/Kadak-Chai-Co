@@ -10,12 +10,14 @@ A full-stack web platform for the Kadak Chai Co. **#MyChaiBreak** campaign. AI f
 
 | Route | Page | What it does |
 |-------|------|--------------|
-| `/` | Home | Navbar, campaign hero, about section, "How it works", featured example stories, CTA, footer |
+| `/` | Home | Navbar, campaign hero with an animated SVG cup of chai (rising steam, hover lift, reduced-motion aware), about section, "How it works", featured example stories, CTA, footer |
 | `/submit` | Story submission | Full name, city, email-or-phone, story (max 300 chars), consent. Live character counter, Zod validation, focus on first error, loading / success / error states |
 | `/admin/login` | Admin login | Email + password form with validation (**mock login: any valid email + 6+ char password**) |
 | `/admin` | Admin dashboard | Sidebar layout (drawer on mobile), stat cards, status tabs, search, table (cards on mobile). Filters are kept in the URL (`?status=pending&q=pune`) |
 | `/admin/submissions/:id` | Submission detail | Story, participant details, AI moderation placeholder panel, approve/reject actions |
 | `*` | 404 | "This cup is empty" page |
+
+The site has a custom SVG favicon (`frontend/public/favicon.svg`): a cream chai cup with steam on the brand's amber tile.
 
 All data comes from mock services in `frontend/src/services/`. They return Promises shaped like future API responses, so connecting the backend later only changes those files.
 
@@ -76,12 +78,13 @@ Kadak Chai Co/
 │   ├── vitest.config.js
 │   └── .env.example
 ├── frontend/
-│   ├── public/
+│   ├── public/favicon.svg       # brand favicon
 │   ├── src/
 │   │   ├── components/
 │   │   │   ├── ui/              # Button, FormField, Alert, StatusBadge, Logo, Icons, ...
 │   │   │   ├── layout/          # Navbar, Footer, PublicLayout, navLinks
-│   │   │   ├── home/            # Hero, CampaignIntro, HowItWorks, FeaturedStories, StoryCard, CtaBanner
+│   │   │   ├── home/            # Hero, ChaiCup (animated SVG), CampaignIntro, HowItWorks,
+│   │   │   │                    # FeaturedStories, StoryCard, CtaBanner
 │   │   │   ├── submission/      # StoryForm, CharacterCounter, SubmissionSuccess
 │   │   │   └── admin/           # AdminLayout, ProtectedRoute, StatCard, SubmissionFilters,
 │   │   │                        # SubmissionsTable, AiDecisionPanel, StatusActions
@@ -93,7 +96,7 @@ Kadak Chai Co/
 │   │   ├── App.jsx              # all routes
 │   │   ├── main.jsx             # BrowserRouter + fonts
 │   │   └── index.css            # Tailwind v4 @theme: chai palette, fonts, animations
-│   ├── tests/                   # Vitest + Testing Library (30 tests)
+│   ├── tests/                   # Vitest + Testing Library (32 tests)
 │   ├── index.html
 │   ├── vite.config.js           # React + Tailwind plugins, /api proxy, Vitest config
 │   └── .env.example
@@ -192,6 +195,10 @@ Real values go in `.env` files. These are git-ignored and must never be committe
 | Mock admin login accepts any valid email/password | No backend exists yet, so there is nothing secure to check against. The UI and login page say clearly that it is demo mode. **This is not security.** |
 | AI fields (`aiDecision`, `aiScore`, `aiReason`) already in mock data, shown as placeholders | The detail UI is ready for the Groq phase. The panel states that a person makes the final decision. |
 | Brand colours as Tailwind theme tokens (`cream-*`, `chai-*`, `brew-*`) | One place to change the palette, and consistent class names. |
+| Hero chai cup drawn as an inline SVG (`ChaiCup.jsx`), not a photo or video | Sharp at every size, ~6 kB of code, no image requests, and it uses the brand colours. Parts of it (steam, surface) can be animated separately. |
+| Cup animations use only `transform`, `opacity` and `stroke-dashoffset` (CSS keyframes in `index.css`) | These don't trigger page re-layout; measured at a steady 60 fps. No JavaScript animation loop. |
+| `prefers-reduced-motion`: steam stays visible but still | The scene still reads as "hot chai" without movement for users who asked for less motion. |
+| SVG favicon only | Supported by current Chrome, Edge and Firefox, and stays sharp at every size. |
 
 ---
 
@@ -205,8 +212,9 @@ Real values go in `.env` files. These are git-ignored and must never be committe
 - **Admin login is a UI mock**: no real authentication or authorization. It must be replaced by backend auth before any real use.
 - AI moderation panel is a placeholder. The Groq integration is not started.
 - No public "story wall" page yet. Home page stories are illustrative examples.
-- Production JS bundle is ~396 kB (122 kB gzip). Route-level code splitting has not been done.
-- `ai-logs/S1-claude-code.md` and `ai-logs/S2-claude-code.md` must be exported by the developer from Claude Code (see `ai-logs/README.md`).
+- Production JS bundle is ~402 kB (123 kB gzip). Route-level code splitting has not been done.
+- Favicon is SVG only: no `.ico`/PNG fallback or `apple-touch-icon` yet (older Safari and iOS home-screen icons won't show it).
+- `ai-logs/S3-claude-code.md` must be exported by the developer from Claude Code (see `ai-logs/README.md`).
 
 ---
 
@@ -216,5 +224,6 @@ Real values go in `.env` files. These are git-ignored and must never be committe
 |------|-------|-----------|-------|--------|
 | 2026-12-05 | Phase 0: initialization | 14:03 – ~14:10 (AI session S1) | ~0.12 | Timestamps from the Claude Code session and git commits |
 | 2026-12-05 | Phase 1: frontend UI | 14:21 – ~14:42 (AI session S2) | ~0.35 | Timestamps from the Claude Code session and git commits |
+| 2026-12-05 | Phase 1: favicon + hero cup redesign | 14:57 – ~15:08 (AI session S3) | ~0.18 | Timestamps from the Claude Code session and git commits |
 
-**Total so far:** ~0.47 h (AI-assisted sessions only). *The developer should add time spent outside the AI session, e.g. reviewing and testing. Only measured time is recorded here.*
+**Total so far:** ~0.65 h (AI-assisted sessions only). *The developer should add time spent outside the AI session, e.g. reviewing and testing. Only measured time is recorded here.*
