@@ -6,19 +6,40 @@ export const CAMPAIGN_TAG = '#MyChaiBreak';
 export const STORY_MAX_LENGTH = 300;
 export const STORY_MIN_LENGTH = 20;
 
+// Entry statuses (same values as the backend).
+// pending:        saved, AI moderation not finished (or saved before AI moderation existed)
+// pending_review: the AI could not decide; an admin must approve or reject
 export const SUBMISSION_STATUS = {
   PENDING: 'pending',
+  PENDING_REVIEW: 'pending_review',
   APPROVED: 'approved',
   REJECTED: 'rejected',
 };
 
-// Used by the status filter tabs and badges.
+export const STATUS_LABELS = {
+  pending: 'Pending',
+  pending_review: 'Pending review',
+  approved: 'Approved',
+  rejected: 'Rejected',
+};
+
+// Statuses an admin can still approve or reject.
+export const REVIEWABLE_STATUSES = [SUBMISSION_STATUS.PENDING_REVIEW, SUBMISSION_STATUS.PENDING];
+
+// Used by the status filter tabs.
 export const STATUS_OPTIONS = [
   { value: 'all', label: 'All' },
-  { value: SUBMISSION_STATUS.PENDING, label: 'Pending' },
-  { value: SUBMISSION_STATUS.APPROVED, label: 'Approved' },
-  { value: SUBMISSION_STATUS.REJECTED, label: 'Rejected' },
+  { value: SUBMISSION_STATUS.PENDING_REVIEW, label: STATUS_LABELS.pending_review },
+  { value: SUBMISSION_STATUS.APPROVED, label: STATUS_LABELS.approved },
+  { value: SUBMISSION_STATUS.REJECTED, label: STATUS_LABELS.rejected },
 ];
 
-// Simulated network delay for mock services (milliseconds).
-export const MOCK_DELAY_MS = 700;
+export const AI_CATEGORY_LABELS = {
+  funny: 'Funny',
+  nostalgic: 'Nostalgic',
+  wholesome: 'Wholesome',
+  other: 'Other',
+};
+
+// Submissions per page on the admin dashboard.
+export const ADMIN_PAGE_SIZE = 25;

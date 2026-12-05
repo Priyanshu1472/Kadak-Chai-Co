@@ -34,7 +34,7 @@ export default function SubmissionFilters({ search, onSearchChange, status, onSt
           type="search"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Search name, city, story or ID"
+          placeholder="Search name, city, story or reference"
           className="w-full rounded-xl border border-brew-900/15 bg-white py-2.5 pl-10 pr-4 text-sm placeholder:text-brew-900/40 focus:border-chai-500 focus:outline-none focus:ring-4 focus:ring-chai-500/15"
         />
       </label>

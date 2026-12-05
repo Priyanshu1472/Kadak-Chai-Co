@@ -23,6 +23,8 @@ export async function apiRequest(path, { method = 'GET', body } = {}) {
       method,
       headers: body ? { 'Content-Type': 'application/json', Accept: 'application/json' } : { Accept: 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
+      // Sends the HTTP-only admin session cookie (same origin only).
+      credentials: 'same-origin',
     });
   } catch {
     throw new ApiError('We could not reach the server. Please check your connection and try again.');

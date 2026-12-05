@@ -1,86 +1,66 @@
-// Admin service.
-// MOCK: keeps submissions in memory, so changes reset when the page reloads.
-// Replace each function body with a real API call later, keeping the same signatures.
-import { mockSubmissions } from '../data/mockSubmissions.js';
-import { delay } from '../utils/delay.js';
-import { MOCK_DELAY_MS, SUBMISSION_STATUS } from '../utils/constants.js';
+// Admin service: talks to the protected /api/admin endpoints.
+// Authentication uses an HTTP-only session cookie set by the server, so this
+// code never sees or stores a token (nothing in localStorage/sessionStorage).
+import { apiRequest } from './apiClient.js';
+import { ADMIN_PAGE_SIZE } from '../utils/constants.js';
 
-const SESSION_KEY = 'kc_admin_session';
+/** True when the server says the admin session is missing or expired. */
+export const isUnauthorized = (error) => error?.status === 401;
 
-// Copy so the original mock data is never mutated.
-let submissions = mockSubmissions.map((item) => ({ ...item }));
+// ---------- Auth ----------
 
-/** Test helper: restores the original mock data. */
-export function resetMockSubmissions() {
-  submissions = mockSubmissions.map((item) => ({ ...item }));
+export async function login(username, password) {
+  const { admin } = await apiRequest('/admin/login', { method: 'POST', body: { username, password } });
+  return admin;
 }
 
-// ---------- Auth (mock) ----------
+export async function logout() {
+  await apiRequest('/admin/logout', { method: 'POST' });
+}
+
+/** Returns the signed-in admin ({ username, expiresAt }) or null when not signed in. */
+export async function getSession() {
+  try {
+    const { admin } = await apiRequest('/admin/session');
+    return admin;
+  } catch (error) {
+    if (isUnauthorized(error)) return null;
+    throw error;
+  }
+}
+
+// ---------- Submissions ----------
 
 /**
- * MOCK login: accepts any valid email + password (min 6 chars).
- * There is NO real security here. Real authentication is built in the backend phase.
+ * Lists submissions (newest first), filtered on the server.
+ * @returns {Promise<{ submissions: object[], total: number, page: number, pageSize: number }>}
  */
-export async function login(email, password) {
-  await delay(MOCK_DELAY_MS);
-  if (!email || !password) throw new Error('Email and password are required.');
-  const session = { email, name: 'Campaign Admin' };
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  return session;
+export async function getSubmissions({ status = 'all', search = '', page = 1, pageSize = ADMIN_PAGE_SIZE } = {}) {
+  const params = new URLSearchParams();
+  if (status !== 'all') params.set('status', status);
+  if (search.trim()) params.set('q', search.trim());
+  if (page > 1) params.set('page', String(page));
+  params.set('pageSize', String(pageSize));
+  return apiRequest(`/admin/submissions?${params}`);
 }
 
-export function logout() {
-  sessionStorage.removeItem(SESSION_KEY);
-}
-
-export function getSession() {
-  const raw = sessionStorage.getItem(SESSION_KEY);
-  return raw ? JSON.parse(raw) : null;
-}
-
-// ---------- Submissions (mock) ----------
-
-export async function getSubmissions() {
-  await delay(MOCK_DELAY_MS / 2);
-  return submissions.map((item) => ({ ...item }));
-}
-
+/** `id` is the submission's public reference (slug). */
 export async function getSubmissionById(id) {
-  await delay(MOCK_DELAY_MS / 2);
-  const found = submissions.find((item) => item.id === id);
-  if (!found) throw new Error(`Submission ${id} not found.`);
-  return { ...found };
+  const { submission } = await apiRequest(`/admin/submissions/${encodeURIComponent(id)}`);
+  return submission;
 }
 
+/** Manually approve or reject a story that is awaiting review. */
 export async function updateSubmissionStatus(id, status) {
-  if (!Object.values(SUBMISSION_STATUS).includes(status)) {
-    throw new Error(`Invalid status: ${status}`);
-  }
-  await delay(MOCK_DELAY_MS);
-  submissions = submissions.map((item) => (item.id === id ? { ...item, status } : item));
-  return getSubmissionById(id);
-}
-
-/** Counts submissions per status for the dashboard cards. */
-export function getStats(list) {
-  return {
-    total: list.length,
-    pending: list.filter((item) => item.status === SUBMISSION_STATUS.PENDING).length,
-    approved: list.filter((item) => item.status === SUBMISSION_STATUS.APPROVED).length,
-    rejected: list.filter((item) => item.status === SUBMISSION_STATUS.REJECTED).length,
-  };
-}
-
-/** Filters by status and a search term (matches name, city, story or ID). */
-export function filterSubmissions(list, { status = 'all', search = '' } = {}) {
-  const term = search.trim().toLowerCase();
-  return list.filter((item) => {
-    const matchesStatus = status === 'all' || item.status === status;
-    const matchesSearch =
-      !term ||
-      [item.fullName, item.city, item.story, item.id].some((field) =>
-        field.toLowerCase().includes(term)
-      );
-    return matchesStatus && matchesSearch;
+  const { submission } = await apiRequest(`/admin/submissions/${encodeURIComponent(id)}/status`, {
+    method: 'PATCH',
+    body: { status },
   });
+  return submission;
+}
+
+/** Counts per status: { total, approved, rejected, pending_review, pending }. */
+export async function getStats() {
+  const { stats } = await apiRequest('/admin/stats');
+  return stats;
 }

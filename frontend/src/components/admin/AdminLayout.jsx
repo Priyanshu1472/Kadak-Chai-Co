@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Logo from '../ui/Logo.jsx';
 import { CloseIcon, DashboardIcon, HomeIcon, LogoutIcon, MenuIcon } from '../ui/Icons.jsx';
-import { getSession, logout } from '../../services/adminService.js';
+import { logout } from '../../services/adminService.js';
 import { getInitials } from '../../utils/format.js';
+import { useAdminSession } from './useAdminSession.js';
 
 const NAV_ITEMS = [{ label: 'Dashboard', to: '/admin', icon: DashboardIcon, end: false }];
 
-function SidebarContent({ onLogout }) {
-  const session = getSession();
+function SidebarContent({ admin, onLogout }) {
   return (
     <div className="flex h-full flex-col">
       <div className="px-6 py-6">
@@ -44,11 +44,11 @@ function SidebarContent({ onLogout }) {
       <div className="border-t border-white/10 p-4">
         <div className="flex items-center gap-3">
           <span className="grid h-9 w-9 place-items-center rounded-full bg-chai-500/20 text-sm font-bold text-chai-300">
-            {getInitials(session?.name ?? 'Admin')}
+            {getInitials(admin?.username ?? 'Admin')}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-cream-50">{session?.name}</p>
-            <p className="truncate text-xs text-cream-100/50">{session?.email}</p>
+            <p className="truncate text-sm font-semibold text-cream-50">{admin?.username}</p>
+            <p className="truncate text-xs text-cream-100/50">Administrator</p>
           </div>
           <button
             type="button"
@@ -69,14 +69,19 @@ export default function AdminLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const { admin, context } = useAdminSession();
 
   useEffect(() => {
     setDrawerOpen(false);
     window.scrollTo(0, 0);
   }, [pathname]);
 
-  function handleLogout() {
-    logout();
+  async function handleLogout() {
+    try {
+      await logout(); // deletes the server-side session and clears the cookie
+    } catch {
+      // Even if the request fails, leave the admin area.
+    }
     navigate('/admin/login', { replace: true });
   }
 
@@ -84,7 +89,7 @@ export default function AdminLayout() {
     <div className="min-h-screen bg-cream-50">
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 hidden w-64 bg-brew-950 lg:block">
-        <SidebarContent onLogout={handleLogout} />
+        <SidebarContent admin={admin} onLogout={handleLogout} />
       </aside>
 
       {/* Mobile drawer */}
@@ -100,7 +105,7 @@ export default function AdminLayout() {
             >
               <CloseIcon className="h-5 w-5" />
             </button>
-            <SidebarContent onLogout={handleLogout} />
+            <SidebarContent admin={admin} onLogout={handleLogout} />
           </aside>
         </div>
       )}
@@ -120,7 +125,7 @@ export default function AdminLayout() {
         </header>
 
         <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-          <Outlet />
+          <Outlet context={context} />
         </main>
       </div>
     </div>

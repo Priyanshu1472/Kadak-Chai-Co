@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Logo from '../components/ui/Logo.jsx';
 import Button from '../components/ui/Button.jsx';
 import Alert from '../components/ui/Alert.jsx';
@@ -12,13 +12,21 @@ import { CAMPAIGN_TAG } from '../utils/constants.js';
 export default function AdminLoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [values, setValues] = useState({ email: '', password: '' });
+  const [values, setValues] = useState({ username: '', password: '' });
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState('');
 
-  // Already logged in? Go straight to the dashboard.
-  if (getSession()) return <Navigate to="/admin" replace />;
+  // Already signed in (valid session cookie)? Go straight to the dashboard.
+  useEffect(() => {
+    let ignore = false;
+    getSession()
+      .then((admin) => admin && !ignore && navigate('/admin', { replace: true }))
+      .catch(() => {}); // the form stays usable; errors show on submit
+    return () => {
+      ignore = true;
+    };
+  }, [navigate]);
 
   function handleChange(event) {
     const { name, value } = event.target;
@@ -36,10 +44,11 @@ export default function AdminLoginPage() {
     }
     setSubmitting(true);
     try {
-      await login(check.data.email, check.data.password);
+      await login(check.data.username, check.data.password);
       navigate(location.state?.from ?? '/admin', { replace: true });
     } catch (error) {
       setServerError(error.message);
+      setValues((prev) => ({ ...prev, password: '' }));
       setSubmitting(false);
     }
   }
@@ -76,14 +85,15 @@ export default function AdminLoginPage() {
           <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-5">
             {serverError && <Alert variant="error" title={serverError} />}
             <Input
-              id="email"
-              type="email"
-              label="Email"
+              id="username"
+              type="text"
+              label="Username"
               autoComplete="username"
-              placeholder="admin@kadakchai.co"
-              value={values.email}
+              autoCapitalize="none"
+              spellCheck={false}
+              value={values.username}
               onChange={handleChange}
-              error={errors.email}
+              error={errors.username}
               disabled={submitting}
             />
             <Input
@@ -101,12 +111,6 @@ export default function AdminLoginPage() {
               {submitting ? 'Signing in…' : 'Sign in'}
             </Button>
           </form>
-
-          <div className="mt-6">
-            <Alert variant="info" title="Demo mode">
-              No backend yet: any valid email and a password of 6+ characters will sign you in.
-            </Alert>
-          </div>
 
           <Link to="/" className="mt-8 inline-flex items-center gap-1.5 text-sm font-medium text-brew-900/60 hover:text-chai-600">
             <ArrowLeftIcon className="h-4 w-4" /> Back to campaign site

@@ -8,8 +8,9 @@ export default defineConfig({
     port: 5173,
     // Forward /api calls to the Express backend during development,
     // so the frontend can use relative URLs like fetch('/api/health').
+    // API_PROXY_TARGET (optional, dev only) points the proxy at another backend.
     proxy: {
-      '/api': 'http://localhost:5000',
+      '/api': process.env.API_PROXY_TARGET || 'http://localhost:5000',
     },
   },
   test: {

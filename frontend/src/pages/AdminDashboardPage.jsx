@@ -1,50 +1,81 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import StatCard from '../components/admin/StatCard.jsx';
 import SubmissionFilters from '../components/admin/SubmissionFilters.jsx';
 import SubmissionsTable from '../components/admin/SubmissionsTable.jsx';
+import { useAdminSession } from '../components/admin/useAdminSession.js';
 import Alert from '../components/ui/Alert.jsx';
+import Button from '../components/ui/Button.jsx';
 import Spinner from '../components/ui/Spinner.jsx';
 import { CheckCircleIcon, ClockIcon, InboxIcon, XCircleIcon } from '../components/ui/Icons.jsx';
-import { filterSubmissions, getStats, getSubmissions } from '../services/adminService.js';
+import { getStats, getSubmissions } from '../services/adminService.js';
+import { useDebouncedValue } from '../hooks/useDebouncedValue.js';
+
+const EMPTY_STATS = { total: 0, approved: 0, rejected: 0, pending_review: 0, pending: 0 };
 
 export default function AdminDashboardPage() {
-  const [submissions, setSubmissions] = useState([]);
+  const { handleError } = useAdminSession();
+  const [stats, setStats] = useState(null);
+  const [result, setResult] = useState({ submissions: [], total: 0, page: 1, pageSize: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Filters live in the URL (?status=pending&q=pune) so they survive "Back" from a detail page.
+  // Filters live in the URL (?status=pending_review&q=pune&page=2) so they survive "Back" from a detail page.
   const [searchParams, setSearchParams] = useSearchParams();
   const status = searchParams.get('status') ?? 'all';
   const search = searchParams.get('q') ?? '';
+  const page = Math.max(1, Number(searchParams.get('page')) || 1);
+  const debouncedSearch = useDebouncedValue(search, 300);
 
   function updateParam(key, value, defaultValue) {
     const next = new URLSearchParams(searchParams);
     if (value === defaultValue) next.delete(key);
     else next.set(key, value);
+    if (key !== 'page') next.delete('page'); // new filter -> back to page 1
     setSearchParams(next, { replace: true });
   }
 
+  // Statistics (counts for the cards and filter tabs).
   useEffect(() => {
     let ignore = false;
-    getSubmissions()
-      .then((data) => !ignore && setSubmissions(data))
-      .catch((err) => !ignore && setError(err.message))
+    getStats()
+      .then((data) => !ignore && setStats(data))
+      .catch((err) => !ignore && setError(handleError(err)));
+    return () => {
+      ignore = true;
+    };
+    // handleError is left out on purpose: it is recreated on every render.
+  }, []);
+
+  // Submissions, filtered and paginated on the server.
+  useEffect(() => {
+    let ignore = false;
+    setLoading(true);
+    getSubmissions({ status, search: debouncedSearch, page })
+      .then((data) => {
+        if (ignore) return;
+        setResult(data);
+        setError('');
+      })
+      .catch((err) => !ignore && setError(handleError(err)))
       .finally(() => !ignore && setLoading(false));
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [status, debouncedSearch, page]);
 
-  const stats = useMemo(() => getStats(submissions), [submissions]);
-  const visible = useMemo(() => filterSubmissions(submissions, { status, search }), [submissions, status, search]);
-
+  const counts = stats ?? EMPTY_STATS;
   const cards = [
-    { label: 'Total submissions', value: stats.total, icon: InboxIcon, tone: 'neutral' },
-    { label: 'Pending review', value: stats.pending, icon: ClockIcon, tone: 'pending' },
-    { label: 'Approved', value: stats.approved, icon: CheckCircleIcon, tone: 'approved' },
-    { label: 'Rejected', value: stats.rejected, icon: XCircleIcon, tone: 'rejected' },
+    { label: 'Total submissions', value: counts.total, icon: InboxIcon, tone: 'neutral' },
+    { label: 'Pending review', value: counts.pending_review, icon: ClockIcon, tone: 'pending' },
+    { label: 'Approved', value: counts.approved, icon: CheckCircleIcon, tone: 'approved' },
+    { label: 'Rejected', value: counts.rejected, icon: XCircleIcon, tone: 'rejected' },
   ];
+
+  const firstShown = result.total === 0 ? 0 : (result.page - 1) * result.pageSize + 1;
+  const lastShown = Math.min(result.page * result.pageSize, result.total);
+  const hasPrevious = result.page > 1;
+  const hasNext = lastShown < result.total;
 
   return (
     <div className="space-y-8">
@@ -57,7 +88,7 @@ export default function AdminDashboardPage() {
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         {cards.map((card) => (
-          <StatCard key={card.label} {...card} value={loading ? '–' : card.value} />
+          <StatCard key={card.label} {...card} value={stats ? card.value : '–'} />
         ))}
       </div>
 
@@ -69,7 +100,7 @@ export default function AdminDashboardPage() {
             onSearchChange={(value) => updateParam('q', value, '')}
             status={status}
             onStatusChange={(value) => updateParam('status', value, 'all')}
-            counts={stats}
+            counts={counts}
           />
         </div>
 
@@ -78,11 +109,27 @@ export default function AdminDashboardPage() {
             <Spinner /> Loading submissions…
           </div>
         ) : (
-          <SubmissionsTable submissions={visible} />
+          <SubmissionsTable submissions={result.submissions} />
+        )}
+
+        {!loading && result.total > 0 && (
+          <div className="flex flex-col items-center justify-between gap-3 border-t border-brew-900/10 px-4 py-3 text-sm text-brew-900/60 sm:flex-row sm:px-5">
+            <p>
+              Showing {firstShown}–{lastShown} of {result.total}
+            </p>
+            {(hasPrevious || hasNext) && (
+              <div className="flex gap-2">
+                <Button variant="secondary" size="sm" disabled={!hasPrevious} onClick={() => updateParam('page', String(page - 1), '1')}>
+                  Previous
+                </Button>
+                <Button variant="secondary" size="sm" disabled={!hasNext} onClick={() => updateParam('page', String(page + 1), '1')}>
+                  Next
+                </Button>
+              </div>
+            )}
+          </div>
         )}
       </section>
-
-      <p className="text-center text-xs text-brew-900/40">Showing mock data. The API connection comes in the backend phase.</p>
     </div>
   );
 }

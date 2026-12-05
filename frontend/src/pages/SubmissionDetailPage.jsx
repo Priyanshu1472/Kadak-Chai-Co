@@ -6,9 +6,10 @@ import StatusBadge from '../components/ui/StatusBadge.jsx';
 import Alert from '../components/ui/Alert.jsx';
 import Spinner from '../components/ui/Spinner.jsx';
 import { ArrowLeftIcon } from '../components/ui/Icons.jsx';
+import { useAdminSession } from '../components/admin/useAdminSession.js';
 import { getSubmissionById, updateSubmissionStatus } from '../services/adminService.js';
 import { formatDate } from '../utils/format.js';
-import { STORY_MAX_LENGTH } from '../utils/constants.js';
+import { STATUS_LABELS, STORY_MAX_LENGTH } from '../utils/constants.js';
 
 export default function SubmissionDetailPage() {
   const { id } = useParams();
@@ -17,17 +18,19 @@ export default function SubmissionDetailPage() {
   const [error, setError] = useState('');
   const [pendingAction, setPendingAction] = useState(null);
   const [notice, setNotice] = useState(null);
+  const { handleError } = useAdminSession();
 
   useEffect(() => {
     let ignore = false;
     setLoading(true);
     getSubmissionById(id)
       .then((data) => !ignore && setSubmission(data))
-      .catch((err) => !ignore && setError(err.message))
+      .catch((err) => !ignore && setError(handleError(err)))
       .finally(() => !ignore && setLoading(false));
     return () => {
       ignore = true;
     };
+    // handleError is left out on purpose: it is recreated on every render.
   }, [id]);
 
   async function handleStatusChange(nextStatus) {
@@ -36,9 +39,10 @@ export default function SubmissionDetailPage() {
     try {
       const updated = await updateSubmissionStatus(id, nextStatus);
       setSubmission(updated);
-      setNotice({ variant: 'success', text: `Submission ${nextStatus}.` });
+      setNotice({ variant: 'success', text: `Story ${STATUS_LABELS[nextStatus].toLowerCase()}.` });
     } catch (err) {
-      setNotice({ variant: 'error', text: err.message });
+      const message = handleError(err);
+      if (message) setNotice({ variant: 'error', text: message });
     } finally {
       setPendingAction(null);
     }
@@ -69,9 +73,14 @@ export default function SubmissionDetailPage() {
 
   const details = [
     { label: 'City', value: submission.city },
-    { label: 'Contact', value: submission.contact },
+    { label: submission.contactType === 'phone' ? 'Phone' : 'Email', value: submission.contact },
     { label: 'Submitted', value: formatDate(submission.submittedAt) },
     { label: 'Reference', value: submission.id },
+    { label: 'Consent given', value: submission.consentAt ? formatDate(submission.consentAt) : 'No' },
+    {
+      label: 'Manual decision',
+      value: submission.reviewedBy ? `${submission.reviewedBy} · ${formatDate(submission.reviewedAt)}` : 'None',
+    },
   ];
 
   return (
@@ -116,13 +125,18 @@ export default function SubmissionDetailPage() {
 
         <div className="min-w-0 space-y-6">
           <AiDecisionPanel
+            aiStatus={submission.aiStatus}
             aiDecision={submission.aiDecision}
-            aiScore={submission.aiScore}
             aiReason={submission.aiReason}
+            aiCategory={submission.aiCategory}
+            aiCaption={submission.aiCaption}
+            aiModel={submission.aiModel}
           />
           <section className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-brew-900/5" aria-labelledby="decision-title">
             <h2 id="decision-title" className="font-sans text-sm font-semibold uppercase tracking-wider text-brew-900/50">Moderator decision</h2>
-            <p className="mt-2 text-sm text-brew-900/60">Approved stories become eligible for the public wall.</p>
+            <p className="mt-2 text-sm text-brew-900/60">
+              Approve or reject stories the AI could not check. Approved stories become public; rejected ones never do.
+            </p>
             <div className="mt-4">
               <StatusActions status={submission.status} pendingAction={pendingAction} onChange={handleStatusChange} />
             </div>

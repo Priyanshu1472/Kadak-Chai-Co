@@ -36,9 +36,10 @@ export const storySchema = z.object({
   consent: z.literal(true, { error: 'Please accept the terms to continue.' }),
 });
 
+// Admin login. The server decides whether the credentials are correct.
 export const loginSchema = z.object({
-  email: z.string().trim().min(1, 'Email is required.').pipe(z.email('Enter a valid email address.')),
-  password: z.string().min(6, 'Password must be at least 6 characters.'),
+  username: z.string().trim().min(1, 'Username is required.').max(60, 'Username is too long.'),
+  password: z.string().min(1, 'Password is required.').max(200, 'Password is too long.'),
 });
 
 /**
