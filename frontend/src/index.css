@@ -21,15 +21,10 @@
 
   /* Animations */
   --animate-fade-up: fade-up 0.6s ease-out both;
-  --animate-steam: steam 3s ease-in-out infinite;
 
   @keyframes fade-up {
     from { opacity: 0; transform: translateY(16px); }
     to { opacity: 1; transform: translateY(0); }
-  }
-  @keyframes steam {
-    0%, 100% { opacity: 0.2; transform: translateY(0) scaleX(1); }
-    50% { opacity: 0.7; transform: translateY(-10px) scaleX(1.15); }
   }
 }
 
@@ -45,6 +40,59 @@
   }
 }
 
+/* ---------- Hero chai cup (components/home/ChaiCup.jsx) ----------
+   Only transform, opacity and stroke-dashoffset are animated, so the
+   browser can run these without re-laying out the page. */
+.chai-steam {
+  opacity: 0.85;
+  transition: opacity 0.6s ease;
+}
+.chai-steam-wisp {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: chai-steam-rise 7s ease-in-out infinite;
+}
+.chai-steam-path {
+  stroke-dasharray: 90 50;
+  animation: chai-steam-flow 4s linear infinite;
+}
+.chai-shimmer {
+  animation: chai-shimmer 5s ease-in-out infinite;
+}
+.chai-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: chai-glow 6s ease-in-out infinite;
+}
+.chai-cup {
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.group:hover .chai-cup {
+  transform: translateY(-6px);
+}
+.group:hover .chai-steam {
+  opacity: 1;
+}
+
+@keyframes chai-steam-rise {
+  0% { opacity: 0; transform: translate(0, 14px) scaleX(0.9); }
+  20% { opacity: 1; }
+  50% { transform: translate(4px, -8px) scaleX(1.05); }
+  75% { opacity: 0.7; }
+  100% { opacity: 0; transform: translate(-3px, -34px) scaleX(1.2); }
+}
+@keyframes chai-steam-flow {
+  to { stroke-dashoffset: -140; }
+}
+@keyframes chai-shimmer {
+  0%, 100% { opacity: 0.2; }
+  50% { opacity: 0.45; }
+}
+@keyframes chai-glow {
+  0%, 100% { opacity: 0.85; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+
 /* Respect users who prefer less motion */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -52,5 +100,18 @@
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+  }
+  /* Chai cup: keep the steam visible but still, and no lift on hover. */
+  .chai-steam-wisp,
+  .chai-steam-path,
+  .chai-shimmer,
+  .chai-glow {
+    animation: none !important;
+  }
+  .chai-steam-path {
+    stroke-dasharray: none;
+  }
+  .group:hover .chai-cup {
+    transform: none;
   }
 }

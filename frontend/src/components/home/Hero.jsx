@@ -1,5 +1,6 @@
 import Button from '../ui/Button.jsx';
 import { ArrowRightIcon, MapPinIcon, PenIcon } from '../ui/Icons.jsx';
+import ChaiCup from './ChaiCup.jsx';
 import { CAMPAIGN_TAG } from '../../utils/constants.js';
 
 const STATS = [
@@ -56,45 +57,27 @@ export default function Hero() {
   );
 }
 
-// Illustrated chai cup with a floating example story card. Pure CSS, no images.
+// Hero illustration: a steaming cup of chai with a floating example story card.
+// The "group" class lets the cup react on hover (see .chai-* styles in index.css).
 function HeroVisual() {
   return (
-    <div className="relative mx-auto w-full max-w-md animate-fade-up [animation-delay:150ms] lg:max-w-none" aria-hidden="true">
-      <div className="relative aspect-square rounded-[2.5rem] bg-gradient-to-br from-chai-400 via-chai-500 to-brew-800 p-8 shadow-2xl shadow-chai-700/30">
-        <div className="absolute inset-0 rounded-[2.5rem] bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.25),transparent_55%)]" />
-
-        {/* Steam */}
-        <div className="absolute left-1/2 top-[30%] flex -translate-x-1/2 gap-5">
-          {[0, 1, 2].map((i) => (
-            <span
-              key={i}
-              className="block h-16 w-2.5 animate-steam rounded-full bg-cream-50/60 blur-[2px]"
-              style={{ animationDelay: `${i * 0.6}s` }}
-            />
-          ))}
-        </div>
-
-        {/* Cup */}
-        <div className="absolute bottom-[18%] left-1/2 -translate-x-1/2">
-          <div className="relative">
-            <div className="h-36 w-44 rounded-b-[3.5rem] rounded-t-lg bg-cream-50 shadow-xl sm:h-44 sm:w-52">
-              <div className="mx-3 mt-3 h-6 rounded-full bg-gradient-to-r from-chai-600 to-chai-400" />
-              <p className="mt-8 text-center font-display text-lg font-semibold text-brew-800 sm:text-xl">Kadak</p>
-            </div>
-            <div className="absolute -right-9 top-8 h-16 w-12 rounded-r-full border-[10px] border-l-0 border-cream-50" />
-          </div>
-          <div className="mx-auto mt-2 h-3 w-56 rounded-full bg-brew-950/30 blur-sm" />
-        </div>
+    <div className="group relative mx-auto w-full max-w-md animate-fade-up [animation-delay:150ms] lg:max-w-none" aria-hidden="true">
+      <div className="relative aspect-square overflow-hidden rounded-[2.5rem] bg-gradient-to-br from-brew-800 via-brew-900 to-brew-950 shadow-2xl shadow-brew-900/40 ring-1 ring-chai-500/20">
+        {/* Warm window light from the top left, and a table surface at the bottom */}
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_15%,rgba(232,184,109,0.35),transparent_55%)]" />
+        <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-chai-700/50 to-transparent" />
+        <ChaiCup className="relative h-full w-full" />
       </div>
 
       {/* Floating story card */}
-      <div className="absolute -bottom-6 -left-2 max-w-[15rem] rounded-2xl bg-white p-4 shadow-xl ring-1 ring-brew-900/5 sm:-left-8">
+      {/* Sits lower and narrower on phones so it doesn't cover the saucer. */}
+      <div className="absolute -bottom-12 -left-2 max-w-[12.5rem] rounded-2xl bg-white p-3.5 shadow-xl ring-1 ring-brew-900/5 transition-transform duration-500 group-hover:-translate-y-1 sm:-bottom-6 sm:-left-8 sm:max-w-[15rem] sm:p-4">
         <p className="text-sm leading-snug text-brew-800">&ldquo;Cutting chai at the tapri fixed my Monday.&rdquo;</p>
         <p className="mt-2 flex items-center gap-1 text-xs font-medium text-brew-900/55">
           <MapPinIcon className="h-3.5 w-3.5" /> Mumbai
         </p>
       </div>
-      <div className="absolute -right-2 top-8 rounded-2xl bg-brew-900 px-4 py-3 text-sm font-semibold text-chai-300 shadow-xl sm:-right-6">
+      <div className="absolute -right-2 top-8 rounded-2xl bg-chai-500 px-4 py-3 text-sm font-semibold text-white shadow-xl sm:-right-6">
         {CAMPAIGN_TAG}
       </div>
     </div>
