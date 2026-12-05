@@ -13,6 +13,7 @@ An honest record of how AI tools were used on this project. Only real prompts, m
 | S3 | 2026-12-05 | Claude Code (CLI, Windows) + Claude in Chrome extension | Claude Opus 5.5 (`claude-opus-5-5`) | SVG favicon, animated hero chai cup, animation/responsive checks, splitting the exported logs, documentation |
 | S4 | 2026-12-05 | Claude Code (CLI, Windows) + Claude in Chrome extension | Claude Opus 5.5 (`claude-opus-5-5`) | PostgreSQL diagnosis, Prisma model/migration, entries API, security/error handling, backend tests, frontend API connection, E2E check, documentation |
 | S5 | 2026-12-05 | Claude Code (CLI, Windows) + a `web-fetch` helper agent (read Groq docs) | Claude Opus 5.5 (`claude-opus-5-5`) | Groq AI moderation (prompt, JSON schema, Zod validation, fallback), MOCK_AI, migration, tests, live Groq checks, S3 log trimming, documentation |
+| S6 | 2026-12-05 | Claude Code (CLI, Windows) + Claude in Chrome extension | Claude Opus 5.5 (`claude-opus-5-5`) | Admin authentication (server-side sessions, HTTP-only cookies), admin API, dashboard on real data, manual moderation, tests, E2E check, S4/S5 log trimming, documentation |
 
 Planned: the Groq API will be used *inside the product* (a runtime feature) in a later phase. That is not a development tool, so it is not counted here.
 
@@ -70,6 +71,15 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 > Important: never expose or hardcode API keys. Do not change the completed frontend design. Keep existing database records and APIs compatible. Do not implement admin authentication or dashboard integration yet. Do not introduce unnecessary dependencies.
 
 *(Shortened here. The full text will be in `ai-logs/S5-claude-code.md`.)*
+
+### Prompt 6 (S6): Admin authentication and dashboard
+> Admin Authentication and Dashboard Integration for Kadak Chai Co. First inspect the existing admin UI, backend APIs, Prisma schema, AI moderation flow and tests. Reuse completed work.
+>
+> Implement: secure admin login using ADMIN_USERNAME, ADMIN_PASSWORD and SESSION_SECRET from backend/.env … HTTP-only, secure and same-site session cookies with proper server-side authentication … login, logout and protected admin APIs … fetch real submissions from PostgreSQL … filters for approved, rejected and pending_review … manually approve or reject pending_review stories … story details, AI decision, reason, category and caption … dashboard statistics … public APIs never expose contact details or rejected/pending stories … backend and frontend tests.
+>
+> Important: do not change the existing frontend design unnecessarily. Never hardcode credentials or expose secrets. Preserve existing submissions and AI moderation functionality. Do not add unnecessary dependencies. … Do not start another phase.
+
+*(Shortened here. The full text will be in `ai-logs/S6-claude-code.md`.)*
 
 *More prompts will be added as later sessions happen (target: 3–5 important prompts in total).*
 
@@ -143,6 +153,21 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 ### Mistake 13 (S5): Windows-incompatible command in the secret scan
 - The AI's secret-scan script used `execSync('git diff …; git ls-files …')`. On Windows `execSync` uses `cmd.exe`, where `;` is not a command separator, so git failed with `ambiguous argument 'HEAD;'`. The scan crashed instead of reporting, so nothing was assumed to be clean. **Fix:** two separate `execSync` calls. The rerun found no secrets.
 
+
+### Mistake 14 (S6): Database URL written to a temporary file
+- While preparing the browser check, the AI saved the test database URL to a scratchpad file. The URL contains the PostgreSQL password, and the file wasn't needed. It was outside the repo, never printed or committed, and deleted in the next command. **Lesson:** pass secrets between commands through environment variables only, never files.
+
+### Mistake 15 (S6): The same orphaned-process problem as Mistake 11
+- Stopping the temporary Vite task again left its `node vite.js` child listening (port 5174). The lesson from S4 had not been applied up front.
+- **Caught by:** the `netstat` check after cleanup. **Fix:** confirmed by command line that it was the temporary server, then stopped it. **Lesson:** start servers with `node` directly instead of through `npx`/`npm`, or always check the port after stopping.
+
+### Mistake 16 (S6): PowerShell 7 syntax in Windows PowerShell 5.1
+- A cleanup command used the `??` operator, which Windows PowerShell 5.1 does not have. The script failed to parse, so nothing ran (safe failure). Rewritten with `if`.
+
+### Mistake 17 (S6): Test quality slips caught before commit
+- A frontend test helper used `getByText('Approved')`, which matched the stat card, the filter tab and the status badges. The test failed and the helper was narrowed to the card label.
+- A backend test was named "does not let a cookie for another path or a tampered token in" but only tested a tampered token. Renamed so the name matches what is checked.
+
 ## Work Written or Rewritten Manually
 
 | Session | What | By |
@@ -152,5 +177,6 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 | S3 | *(none yet)* Favicon, ChaiCup and docs were generated by Claude Code. The developer ran `/export` for the logs. | – |
 | S4 | Database setup only: the developer created the `kadak_app` role and the `kadak_chai` database, and wrote the `DATABASE_URL` themselves (credentials never shared with the AI). All backend code, tests and docs were generated by Claude Code. | Developer |
 | S5 | *(none)* The Groq API key was created by the developer and was already in `backend/.env` when the AI first checked; the AI only checked that it exists and starts with `gsk_`, never its value. All code, tests and docs were generated by Claude Code. The developer ran `/export` for the S3 log. | Developer |
+| S6 | *(none)* The developer ran `/export` for the S4 and S5 logs. The admin credentials are **not set yet**: the developer must choose `ADMIN_USERNAME`, `ADMIN_PASSWORD` and `SESSION_SECRET` and add them to `backend/.env`. All code, tests and docs were generated by Claude Code. | Developer |
 
 *The developer should list here any file or section they write or rewrite themselves in later sessions.*

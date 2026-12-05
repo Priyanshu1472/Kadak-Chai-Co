@@ -381,3 +381,97 @@ Note: Chrome autofilled saved values into the login fields. These were not read 
 | Secret scan | 12 changed files checked against the real Groq key and DB password: none |
 
 - The first secret-scan attempt crashed: Node's `execSync` runs `cmd.exe` on Windows, where `;` does not separate commands (`fatal: ambiguous argument 'HEAD;'`). It was rerun as two separate git calls.
+
+---
+
+## 2026-12-05: Session S6: Admin authentication and dashboard integration
+
+**Tool:** Claude Code (CLI), model Claude Opus 5.5 (`claude-opus-5-5`), plus the Claude in Chrome extension for the end-to-end check.
+**Time:** 18:55 – ~19:09 IST
+**Goal:** Secure admin login from `backend/.env`, HTTP-only session cookies, protected admin APIs, real dashboard data, `pending_review` filter, manual approve/reject, AI details, statistics, tests. No new dependencies, no unnecessary design changes.
+
+### 0. Logs from S4/S5
+- The developer ran `/export ai-logs/S4-claude-code.md` and `/export ai-logs/S5-claude-code.md`. Both held the whole conversation; the S5 file is the S4 file plus one `/export` line.
+- The first 278,269 bytes matched S1+S2+S3 byte-for-byte (`cmp`). The rest was split at the S5 prompt, and S1..S5 reproduces the export exactly.
+- Privacy scan:
+  - no key, DB password or email address;
+  - the only name match is the `candidate` field of AI_SESSIONS.json (already in the repo since S1).
+- The S4 part contains a "Compacted while idle" summary, because the conversation was compacted during S4. Commit `c6de4b9`.
+
+### 1. Inspection
+- Read the mock `adminService` (sessionStorage "session", any email + 6-char password), `ProtectedRoute`, `AdminLayout`, the login, dashboard and detail pages, `AiDecisionPanel`, `StatusActions`, `StatusBadge`, constants and tests.
+- `backend/.env` contains **no** `ADMIN_USERNAME`, `ADMIN_PASSWORD` or `SESSION_SECRET` (checked by name only). The AI did not choose the developer's admin password; admin login stays disabled (503) until the developer adds them.
+
+### 2. Backend. Commits `135133a`, `b444fec`, `868c263`
+- **Migration `20261205132726_admin_sessions`** (additive):
+  - `entries.reviewed_by` and `entries.reviewed_at`;
+  - new table `admin_sessions` (`token_hash` unique, `expires_at` indexed).
+- **`env.js`:**
+  - `ADMIN_USERNAME`, `ADMIN_PASSWORD` (≥ 12), `SESSION_SECRET` (≥ 32): all or none, no placeholders, required in production;
+  - `COOKIE_SECURE` (default true), `SESSION_TTL_HOURS` (default 8);
+  - a warning when admin login is disabled.
+  - Verified by hand: one variable alone, and the placeholder values, both stop startup with a clear message.
+- **New files:**
+  - `services/adminAuthService.js`: constant-time credential check, random 256-bit token, HMAC storage, cookie options;
+  - `middlewares/adminAuth.js`: `requireAdmin`, `requireSameOrigin` (Origin must equal `CLIENT_URL`, JSON only), `noStore`;
+  - `utils/cookies.js`: own parser instead of the `cookie-parser` dependency;
+  - `services/adminEntryService.js`: list with filter/search/pagination, details, atomic `updateMany` decision, `groupBy` stats;
+  - `validators/adminValidator.js`, `controllers/adminController.js`, `routes/adminRoutes.js`;
+  - a login rate limiter (failed attempts only).
+- **Tests:**
+  - `admin.auth.test.js` (mocked DB) and `admin.db.test.js` (real test DB); `vitest.config.js` has fake test-only admin values.
+  - **101/101 passed on the first full run.** Because that was suspicious, I checked:
+    - the 7 real-DB admin tests ran (verbose reporter);
+    - temporarily removing the "only reviewable statuses" condition makes the moderation test fail, so the tests catch that regression.
+  - A test named "does not let a cookie for another path or a tampered token in" only checked the tampered token. It was renamed before the commit.
+
+### 3. Frontend. Commits `6492cbc`, `ce75274`
+- **Services and auth:**
+  - `adminService` now calls the API. Mock data (`data/mockSubmissions.js`) and `utils/delay.js` were removed.
+  - `apiClient` sends `credentials: 'same-origin'`.
+  - `ProtectedRoute` checks `GET /api/admin/session` and passes `{ admin, onUnauthorized }` through the outlet context (`useAdminSession`); a 401 anywhere returns to login.
+- **Pages:**
+  - Login: username + password; the "Demo mode" note was removed; the password is cleared after an error.
+  - Dashboard: stats from `/stats`, server-side status filter (new "Pending review" tab replaces "Pending"), debounced search (`hooks/useDebouncedValue.js`), pagination (25 per page); the "Showing mock data" note was removed.
+  - Detail: AI panel shows decision, reason, category, caption and model (the unused "Quality score" row was replaced). Consent time and manual-decision info were added. Approve/reject appear only for stories awaiting review; otherwise a short explanation.
+  - `StatusBadge`: "Pending review" label and style.
+- **Design:** layout, colours and components are unchanged. Only content and states changed, plus a small pagination bar.
+- **Tests:**
+  - `tests/fakeAdminApi.js` is an in-memory `/api/admin` that follows the backend rules.
+  - Rewrote `adminService`, `AdminDashboard` and the admin parts of the `routing` tests; updated the `loginSchema` test.
+  - First run: **1 failure.** The test helper `getByText('Approved')` matched the stat card, the tab and the badges. Fixed by selecting the card label `<p>`. Then **50/50**, with no `act()` warnings.
+  - Regression check: making `StatusActions` always show the buttons makes 2 tests fail.
+- `vite.config.js`: optional `API_PROXY_TARGET` (dev only), so the E2E check could use a separate backend.
+
+### 4. End-to-end check in Chrome
+- **Setup.** To avoid touching the developer's data and servers:
+  - a temporary backend ran on :5057 against the **test** database, with `MOCK_AI=true`, throwaway admin credentials that existed only in that process, and a random `SESSION_SECRET`;
+  - a temporary Vite ran on :5174 with `API_PROXY_TARGET`;
+  - 3 stories were seeded: `pending_review`, `approved`, `rejected`.
+- **Vite would not start a second dev server:** `Found another Vite dev process for this project at http://localhost:5173/ (PID 9772)`. Restarted with Vite's own `--bypass-lock` option (different port, different backend).
+- **Chrome autofilled the developer's saved credentials** (their email and a saved password) into the new login form. They were **not submitted**: both fields were cleared and the throwaway test values typed.
+- **Results:**
+  - `/admin` while signed out redirected to login. After login the dashboard showed the real seeded data (Total 3, Pending review 1, Approved 1, Rejected 1).
+  - `document.cookie` was empty (HttpOnly works), and the app stored nothing in web storage.
+  - The "Pending review" tab showed 1 story. The detail page showed "Check failed" with the timeout reason.
+  - Approve recorded "e2e-admin · 5 Dec 2026" and the buttons were replaced by an explanation.
+  - Public `GET /api/entries/meera-jaipur-e2e001`: keys `caption, category, city, createdAt, displayName, slug, story`, no `@`. Rejected story: 404. A second PATCH: `409 ALREADY_DECIDED`.
+  - Logout returned to sign-in, and `/api/admin/stats` then answered 401.
+  - `curl`: wrong password → 401 `INVALID_CREDENTIALS` + `Cache-Control: no-store`. Correct → `Set-Cookie: kc_admin_session=…; Path=/api/admin; Expires=…(8 h); HttpOnly; Secure; SameSite=Strict`. Foreign `Origin` → 403.
+- **Cleanup:**
+  - Closed the tab and stopped both temporary servers.
+  - **Stopping the Vite task left its `node vite.js` child on :5174** (PID 30088; the same Windows behaviour as S4). I verified by command line (`--port 5174 --bypass-lock`) that it was mine and stopped it.
+  - The first attempt at that check used PowerShell's `??` operator, which Windows PowerShell 5.1 does not support. It failed to parse and nothing ran; rewritten with `if`.
+  - Test DB emptied (3 entries, 1 session). The developer's dev DB still has its 1 entry and 0 sessions.
+  - The developer's servers (:5000, restarted itself by `node --watch` and healthy; :5173) were left running. Their `/api/admin/login` answers 503 "not configured", as expected.
+- **Mistake (mine):** while preparing the E2E check, a helper wrote the test database URL, which contains the DB password, into a scratchpad file outside the repo. It wasn't needed and was deleted in the next command. It was never printed or committed.
+
+### 5. Final results
+| Check | Result |
+|-------|--------|
+| Backend `npm test` | **8 files, 101 tests passed** (real-DB tests included) |
+| Frontend `npm test` | **7 files, 50 tests passed** |
+| Frontend `npm run build` | OK, JS 402.76 kB (123.26 kB gzip) |
+| Dependencies | none added (both `package.json` files unchanged) |
+| `npm audit` | backend: the 3 known dev-only `effect` advisories; frontend: 0 |
+| Secret scan | 25 changed files: no Groq key, DB password or personal email |
