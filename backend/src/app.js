@@ -4,26 +4,25 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { env } from './config/env.js';
-import routes from './routes/index.js';
+import { createRoutes } from './routes/index.js';
+import { createSubmissionLimiter } from './middlewares/rateLimiter.js';
+import { errorHandler, notFound } from './middlewares/errorHandler.js';
 
-const app = express();
+/**
+ * @param {{ submissionRateLimit?: number }} [options] - lets tests use a different rate limit
+ */
+export function createApp({ submissionRateLimit = env.SUBMISSION_RATE_LIMIT } = {}) {
+  const app = express();
 
-app.use(helmet());
-app.use(cors({ origin: env.CLIENT_URL }));
-app.use(express.json());
+  app.use(helmet());
+  app.use(cors({ origin: env.CLIENT_URL }));
+  app.use(express.json({ limit: '10kb' })); // stories are tiny; reject large bodies
 
-app.use('/api', routes);
+  app.use('/api', createRoutes({ submissionLimiter: createSubmissionLimiter(submissionRateLimit) }));
 
-// Unknown routes
-app.use((req, res) => {
-  res.status(404).json({ error: 'Not found' });
-});
+  app.use(notFound);
+  app.use(errorHandler);
+  return app;
+}
 
-// Central error handler (Express recognises it by its 4 arguments)
-// eslint-disable-next-line no-unused-vars
-app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(500).json({ error: 'Internal server error' });
-});
-
-export default app;
+export default createApp();

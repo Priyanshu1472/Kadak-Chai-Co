@@ -1,10 +1,14 @@
 import { Router } from 'express';
+import { createEntryRoutes } from './entryRoutes.js';
 
-const router = Router();
+export function createRoutes(options) {
+  const router = Router();
 
-// Health check: confirms the API is running. Used by tests and local setup checks.
-router.get('/health', (req, res) => {
-  res.json({ status: 'ok', service: 'kadak-chai-backend' });
-});
+  // Health check: confirms the API is running.
+  router.get('/health', (req, res) => {
+    res.json({ status: 'ok', service: 'kadak-chai-backend' });
+  });
 
-export default router;
+  router.use('/entries', createEntryRoutes(options));
+  return router;
+}
