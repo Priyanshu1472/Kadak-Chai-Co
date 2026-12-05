@@ -1,0 +1,178 @@
+# Kadak Chai Co. – #MyChaiBreak AI Campaign Platform
+
+A full-stack web platform for the Kadak Chai Co. **#MyChaiBreak** campaign. AI features (via the Groq API) are planned for a later phase.
+
+> **Status:** Phase 0, project initialization only. No application features are built yet.
+
+---
+
+## Tech Stack
+
+| Layer      | Technology                                  | Installed version |
+|------------|---------------------------------------------|-------------------|
+| Frontend   | React, Vite, JavaScript (JSX)               | React 19.3.1, Vite 8.4.1 |
+| Styling    | Tailwind CSS (via `@tailwindcss/vite`)      | 4.3.5 |
+| Backend    | Node.js, Express.js                         | Node 24.16.0 (local), Express 5.3.0 |
+| Database   | PostgreSQL + Prisma ORM                     | PostgreSQL 18.7 (local), Prisma 7.10.1 |
+| Validation | Zod                                         | 4.6.7 |
+| Testing    | Vitest (+ Supertest backend, Testing Library frontend) | Vitest 5.1.2 |
+| AI         | Groq API                                    | *later phase* |
+
+Not used by design: TypeScript, Next.js, MongoDB, Firebase.
+
+---
+
+## Architecture
+
+```
+Browser ──> React (Vite dev server :5173)
+               │  /api/* requests proxied in dev
+               ▼
+           Express API (:5000) ──> Prisma ORM ──> PostgreSQL
+               │
+               └──> Groq API (later phase)
+```
+
+- **Monorepo, two independent apps:** `frontend/` and `backend/` each have their own `package.json`, dependencies, tests and `.env.example`.
+- **Backend layering (planned):** `routes → controllers → services → Prisma`, with Zod schemas in `validators/` and shared Express middleware in `middlewares/`.
+- **`app.js` vs `server.js`:** `app.js` builds the Express app and `server.js` only starts listening. Tests import `app.js` directly, with no open port.
+
+### Folder structure
+
+```
+Kadak Chai Co/
+├── backend/
+│   ├── prisma/
+│   │   └── schema.prisma        # datasource + generator only (no models yet)
+│   ├── src/
+│   │   ├── config/env.js        # Zod-validated environment variables
+│   │   ├── routes/index.js      # API routes (currently /api/health)
+│   │   ├── controllers/         # request handlers (empty)
+│   │   ├── services/            # business logic (empty)
+│   │   ├── middlewares/         # Express middleware (empty)
+│   │   ├── validators/          # Zod request schemas (empty)
+│   │   ├── utils/               # helpers (empty)
+│   │   ├── app.js               # Express app (no listen)
+│   │   └── server.js            # starts the HTTP server
+│   ├── tests/health.test.js
+│   ├── prisma.config.js
+│   ├── vitest.config.js
+│   └── .env.example
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   │   ├── components/  pages/  services/  hooks/  utils/  assets/
+│   │   ├── App.jsx              # placeholder screen
+│   │   ├── main.jsx
+│   │   └── index.css            # Tailwind entry
+│   ├── tests/
+│   ├── index.html
+│   ├── vite.config.js           # React + Tailwind plugins, /api proxy, Vitest config
+│   └── .env.example
+├── ai-logs/                     # exported AI conversations (S1-..., S2-...)
+├── README.md
+├── DEVELOPMENT_LOG.md
+├── AI_USAGE.md
+└── AI_SESSIONS.json
+```
+
+---
+
+## Local Setup
+
+### Prerequisites
+- Node.js 20 or newer (developed on 24.16.0)
+- PostgreSQL running locally (developed against 18.7)
+
+### 1. Backend
+```bash
+cd backend
+npm install
+cp .env.example .env        # then edit DATABASE_URL etc.
+npm run dev                 # http://localhost:5000/api/health
+npm test
+```
+
+### 2. Frontend
+```bash
+cd frontend
+npm install
+cp .env.example .env        # optional
+npm run dev                 # http://localhost:5173
+npm test
+npm run build
+```
+
+### Scripts
+
+| App      | Script                    | What it does |
+|----------|---------------------------|--------------|
+| backend  | `npm run dev`             | Start API with `node --watch` (auto-restart) |
+| backend  | `npm start`               | Start API |
+| backend  | `npm test`                | Run Vitest once |
+| backend  | `npm run prisma:generate` | Generate Prisma client |
+| backend  | `npm run prisma:migrate`  | Create/apply a dev migration |
+| backend  | `npm run prisma:studio`   | Open Prisma Studio |
+| frontend | `npm run dev`             | Start Vite dev server |
+| frontend | `npm run build`           | Production build to `dist/` |
+| frontend | `npm run preview`         | Preview the production build |
+| frontend | `npm test`                | Run Vitest once |
+
+---
+
+## Environment Variables
+
+Real values go in `.env` files. These are git-ignored and must never be committed.
+
+### `backend/.env`
+| Variable       | Required | Example | Purpose |
+|----------------|----------|---------|---------|
+| `NODE_ENV`     | no (default `development`) | `development` | Runtime mode |
+| `PORT`         | no (default `5000`) | `5000` | API port |
+| `CLIENT_URL`   | no (default `http://localhost:5173`) | `http://localhost:5173` | Allowed CORS origin |
+| `DATABASE_URL` | yes, once models exist | `postgresql://postgres:pw@localhost:5432/kadak_chai?schema=public` | Prisma connection string |
+| `GROQ_API_KEY` | later phase | *(empty)* | Groq API key, server-side only |
+
+### `frontend/.env`
+| Variable            | Example | Purpose |
+|---------------------|---------|---------|
+| `VITE_API_BASE_URL` | `/api`  | API base URL. Everything prefixed `VITE_` is visible in the browser, so never put secrets here. |
+
+---
+
+## Decisions and Reasons
+
+| Decision | Reason |
+|----------|--------|
+| Separate `frontend/` and `backend/` packages (no workspace tooling) | Easy for beginners to follow. Each app installs, runs and deploys on its own. |
+| ES modules (`"type": "module"`) in both apps | One import style across frontend and backend. |
+| Express 5 | Current major version. It forwards rejected promises from async handlers to the error handler, so no extra wrapper library is needed. |
+| `app.js` / `server.js` split | Lets Supertest test the app without opening a port. |
+| Zod validation of env vars at startup | Fails fast with a clear message when config is wrong. |
+| Prisma CLI pinned to `7.10.1` | npm's `latest` tag for `prisma` pointed to `8.0.0-rc.40` (a release candidate), which did not match `@prisma/client@7.10.1`. See DEVELOPMENT_LOG. |
+| Hand-written `prisma.config.js` instead of `prisma init` | `prisma init` produces a TypeScript config file (project rule: no TS) and adds agent-skill folders (`.agents/`, `.claude/skills/`, `.windsurf/skills/`) that don't belong in this repo. |
+| Prisma generated client output in `backend/src/generated/prisma` (git-ignored) | Prisma 7's `prisma-client` generator writes code into the project. It's build output, so it is regenerated rather than committed. |
+| Tailwind v4 via `@tailwindcss/vite` | No `tailwind.config.js` or PostCSS config needed. A single `@import "tailwindcss"` does the job. |
+| Vite dev proxy for `/api` | Frontend uses relative URLs, avoiding CORS issues in development. |
+| Groq key only on the backend | API keys must never reach the browser bundle. |
+
+---
+
+## Unfinished Work / Known Issues
+
+- **No database models or migrations yet.** Prisma Client is not wired into the app (Prisma 7 also needs a driver adapter such as `@prisma/adapter-pg`, to be added with the first model).
+- **No database created yet.** A local `kadak_chai` database has not been created or connected.
+- **`npm audit` reports 3 high-severity advisories in the backend**, all from the `effect` package, a transitive dependency of the **dev-only** Prisma CLI (`prisma` → `@prisma/config` → `effect`). The only automatic fix (`npm audit fix --force`) downgrades Prisma to 6.12.0, a breaking change, so it was not applied. Re-check when Prisma publishes a patched release. The frontend audit is clean.
+- No linting/formatting (ESLint/Prettier) configured yet.
+- No application features (by design for this phase).
+- `ai-logs/S1-claude-code.md` must be exported by the developer from Claude Code (see `ai-logs/README.md`).
+
+---
+
+## Actual Development Hours
+
+| Date | Phase | Time (IST) | Hours | Source |
+|------|-------|-----------|-------|--------|
+| 2026-12-05 | Phase 0: initialization | 14:03 – ~14:10 (AI session S1) | ~0.12 | Timestamps from the Claude Code session and git commits |
+
+**Total so far:** ~0.12 h (AI-assisted session only). *The developer should add time spent outside the AI session, e.g. reviewing and testing. Only measured time is recorded here.*
