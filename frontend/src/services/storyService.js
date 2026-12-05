@@ -1,18 +1,17 @@
-// Story submission service.
-// MOCK: no backend yet. Replace the body of submitStory with a real
-// POST /api/stories call when the API is ready. Keep the same return shape.
-import { delay } from '../utils/delay.js';
-import { MOCK_DELAY_MS } from '../utils/constants.js';
+// Story submission service: sends the form to POST /api/entries.
+// The return shape { id, status } is unchanged from the earlier mock,
+// so the form and success screen did not need to change.
+import { apiRequest } from './apiClient.js';
 
 /**
  * Submits a chai-break story.
  * @param {{ fullName: string, city: string, contact: string, story: string, consent: boolean }} data
- * @returns {Promise<{ id: string, status: string }>}
+ * @returns {Promise<{ id: string, status: string }>} id is the entry's public slug (shown as the reference)
  */
-export async function submitStory(data) {
-  await delay(MOCK_DELAY_MS);
-  if (!data?.consent) {
-    throw new Error('Consent is required.');
-  }
-  return { id: `SUB-${Date.now()}`, status: 'pending' };
+export async function submitStory({ fullName, city, contact, story, consent }) {
+  const { entry } = await apiRequest('/entries', {
+    method: 'POST',
+    body: { fullName, city, contact, story, consent },
+  });
+  return { id: entry.slug, status: entry.status };
 }
