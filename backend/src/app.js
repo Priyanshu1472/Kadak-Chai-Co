@@ -22,6 +22,9 @@ export function createApp({
 } = {}) {
   const app = express();
   app.locals.moderateStory = moderateStory;
+  // Behind a reverse proxy, trust X-Forwarded-For from that many hops so req.ip
+  // (used by the rate limiters) is the visitor's address. Off by default.
+  if (env.TRUST_PROXY > 0) app.set('trust proxy', env.TRUST_PROXY);
 
   app.use(helmet());
   app.use(cors({ origin: env.CLIENT_URL }));

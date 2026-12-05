@@ -16,6 +16,9 @@ const envSchema = z.object({
     .string()
     .min(1, 'DATABASE_URL is required. Copy backend/.env.example to backend/.env and fill it in.')
     .refine((value) => /^postgres(ql)?:\/\//.test(value), 'DATABASE_URL must start with postgresql://'),
+  // Number of reverse proxies in front of the API (0 = none, e.g. local development).
+  // Behind a proxy, set it (usually 1) so rate limits use the visitor's IP, not the proxy's.
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   // Max story submissions per IP address per 15 minutes.
   SUBMISSION_RATE_LIMIT: z.coerce.number().int().positive().default(10),
 
