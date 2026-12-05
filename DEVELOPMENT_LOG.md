@@ -475,3 +475,63 @@ Note: Chrome autofilled saved values into the login fields. These were not read 
 | Dependencies | none added (both `package.json` files unchanged) |
 | `npm audit` | backend: the 3 known dev-only `effect` advisories; frontend: 0 |
 | Secret scan | 25 changed files: no Groq key, DB password or personal email |
+
+## 2026-12-05: Session S7: Status-aware success screen, live story wall, shared validation
+
+**Tool:** Claude Code (CLI), model Claude Opus 5.5 (`claude-opus-5-5`), plus the Claude in Chrome extension for the end-to-end check.
+**Time:** 19:30 – ~19:45 IST
+**Goal:** (1) success screen shows the real moderation status; (2) the home-page story wall shows real approved stories from PostgreSQL, reusing the existing UI; (3) one shared validation module for frontend and backend. No new dependencies, no design changes, tests for all three.
+
+### 0. Log from S6
+- The developer ran `/export ai-logs/S6-claude-code.md`. The first 540,970 bytes were byte-identical to S1..S5 and were removed; S1..S6 reproduces the export exactly. Privacy scan: no key, DB password or email address; the only name match is the `candidate` field (and a quoted line from the AI's own privacy check). Commit `6a326ca`.
+
+### 1. Inspection
+- `SubmissionSuccess` always said "Our team will review it soon"; `StoryForm` ignored the `status` that `storyService` already returned.
+- The home-page wall (`FeaturedStories`) rendered 6 illustrative stories from `data/featuredStories.js`. There was **no public list endpoint** and **no public story page** (only `GET /api/entries/:slug`).
+- Validation existed twice (`frontend/src/utils/validation.js`, `backend/src/validators/entryValidator.js`). Real difference found: the backend accepted hyphenated phone numbers such as `98765-43210`, the form rejected them. Both apps use Zod 4.6.7.
+- The prompt mentions a screenshot of the intended design. **No screenshot was visible to the AI in this session**, so the existing card design was reused unchanged.
+
+### 2. Shared validation. Commits `30b72cd`, `0807584`
+- New `shared/validation/entrySchema.js` (+ `shared/package.json` with `"type": "module"`): limits, messages, `cleanText`, `normaliseContact`, `SLUG_PATTERN`, `isValidSlug` and `createEntrySchema(z)`. It imports nothing, so `shared/` needs no `node_modules`; each app passes in its own Zod.
+- Backend `entryValidator.js` and `utils/slug.js` and frontend `validation.js` and `constants.js` now use it. Backend validation is unchanged in behaviour and still runs on every request. Messages are unchanged.
+- `vite.config.js`: `server.fs.allow` includes `../shared`.
+- **Bundle regression caught:** passing the whole `z` namespace into the factory stopped Vite from tree-shaking Zod. The JS bundle grew from 402.76 kB to 705.37 kB (all Zod locales). The AI confirmed the cause by building the pre-change files (0 locale strings) and the new ones (locales present). Fix: the frontend passes only the builders it uses (`{ email, literal, NEVER, object, string }`). Result: 403.58 kB.
+- Tests: `backend/tests/sharedValidation.test.js` and `frontend/tests/sharedValidation.test.js` (both apps give the same results and messages for the same input; hyphenated phones; control characters; slug checks).
+
+### 3. Public story wall API. Commit `c152e54`
+- `GET /api/entries?page=&pageSize=`: approved only, newest first, `pageSize` 1–24 (default 6), `hasMore`. Same public fields as `GET /api/entries/:slug`; both now share `PUBLIC_SELECT` and `PUBLIC_WHERE`, so private columns are never read for public responses.
+- Tests: mocked query shape (filter, columns, paging, invalid values, extra query parameters cannot widen the filter) and a real-DB test with approved, rejected, pending_review and pending rows (only approved listed; no contact, consent or status in the response).
+- **Regression check:** with the status filter removed, 9 tests fail.
+
+### 4. Frontend. Commits `75fb138`, `63234e7`, `07de424`
+- **Success screen:** approved → "Your story is live" + "View your story" link; rejected → polite explanation, no link; pending_review/pending → received, awaiting manual review; missing or unexpected status → received, status not confirmed. `storyService.submitStory` maps unknown statuses to `"unknown"` and drops malformed references, so the UI never assumes approval.
+- **Story wall:** `FeaturedStories` keeps its section, heading, grid and `StoryCard`. It loads `GET /api/entries` with loading, empty (call to action), error + retry and "Load more" states. `StoryCard` gets an optional AI caption and link; the category uses the existing badge slot. The subtitle now says "Real #MyChaiBreak moments…", and the "Example stories for illustration." note and `data/featuredStories.js` were removed.
+- **New page `/stories/:slug`** (none existed; the wall and the approved success screen link to it), built from existing components. Pending, pending_review, rejected, unknown and invalid links all show "Story not found".
+- **Scroll fix (from E2E):** after submitting, the result was above the viewport because the form is taller. The result card now scrolls into view.
+- Tests: `SubmissionSuccess` (every status, missing/unexpected, no reference), `StoryForm` (status passed through), `storyService` (status mapping, list, single story, invalid slug not requested), `storyWall` (with the new `tests/fakeStoriesApi.js`: loading, stories, links, load more, empty, error + retry, load-more failure, malformed items; story page found, no caption, not found, invalid link, error + retry). `routing` tests now give the home page a fake stories API.
+- One test was wrong at first: it rendered two pages and used `findAll`, which resolved as soon as the first heading existed. It was split into separate tests.
+
+### 5. End-to-end check in Chrome (real PostgreSQL test database)
+- **Setup:** a temporary backend on :5057 against `kadak_chai_test` (URL passed through an environment variable only), a temporary Vite on :5174 with `API_PROXY_TARGET`. Seeded 7 approved stories plus 1 each of rejected, pending_review and pending.
+- **Story wall:** 6 real stories in the existing card grid with caption, category, display name and city. "Load more" → 7, then the button disappeared. All 7 links point to approved stories. The DOM contained no rejected, pending_review or pending story, no surname and no email. Clicking a card opened its story page. `/stories/e2e-rejected`, `e2e-review`, `e2e-pending` and an unknown slug all showed "Story not found".
+- **Submissions through the form** (test values typed, no autofill):
+  - approved (mock AI), with the hyphenated phone `98765-43210` now accepted by the form → "Your story is live, Meera!" → "View your story" opened the new public page.
+  - rejected (story with a link) → polite message, no story link.
+  - pending_review: the backend's env check (correctly) refuses `MOCK_AI=false` without a key, so the AI's first restart attempt failed. Instead a scratchpad `--import` preload stubbed `fetch` **in that process only** to answer HTTP 503 for Groq (no network call). Result: "Thank you, Kavya! … waiting for a quick manual review", no story link.
+- **Wall afterwards:** 8 stories (7 seeded + the approved submission), none of the rejected or pending ones.
+- **Error state:** with the temporary backend stopped, the wall showed "Stories unavailable" with "Try again".
+- **Cleanup:** tab closed, temporary servers stopped. **Stopping the Vite task again left its `node vite.js` child on :5174** (PID 32460, third time after S4/S6). Verified by command line and start time that it was the E2E server, then stopped it. The test DB was emptied (13 rows) and the scratchpad scripts deleted. The developer's servers (:5000, which `node --watch` restarted with the new code and which answers `GET /api/entries` with 200; :5173) and the dev database were not touched.
+
+### 6. Other findings
+- `backend/.env.example` had uncommitted changes in the working tree: `ADMIN_PASSWORD` and `SESSION_SECRET` had been replaced by real-looking values. The AI checked (without printing them) that `backend/.env` already holds the same values and that `.env` is git-ignored, then **restored the placeholders** in `.env.example` so the values cannot be committed. Git history never contained them.
+
+### 7. Final results
+| Check | Result |
+|-------|--------|
+| Backend `npm test` | **10 files, 112 tests passed** (real-DB tests included) |
+| Frontend `npm test` | **10 files, 91 tests passed** |
+| Frontend `npm run build` | OK, JS 409.05 kB (124.66 kB gzip) |
+| Dependencies | none added |
+| `npm audit` | backend: the 3 known `effect` advisories (Prisma CLI chain, unchanged); frontend: 0 |
+| Secret scan (`git grep`) | only documented placeholders; no Groq key, DB password or personal email |
+

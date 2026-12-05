@@ -1,7 +1,7 @@
 {
   "candidate": "Priyanshu Arora",
   "project": "Kadak Chai Co. – #MyChaiBreak AI Campaign Platform",
-  "total_hours": 1.5,
+  "total_hours": 1.75,
   "sessions": [
     {
       "id": "S1",
@@ -397,7 +397,8 @@
         "b444fec test(backend): cover admin auth, authorization, dashboard data and manual moderation",
         "868c263 chore(backend): document admin settings in .env.example (placeholders only)",
         "6492cbc feat(frontend): connect admin login and dashboard to the real admin API",
-        "ce75274 test(frontend): cover admin auth, dashboard data and manual moderation"
+        "ce75274 test(frontend): cover admin auth, dashboard data and manual moderation",
+        "2d989aa docs: record S6 admin authentication and dashboard session"
       ],
       "files": [
         "ai-logs/S4-claude-code.md",
@@ -479,6 +480,102 @@
       },
       "written_by_hand": [
         "Developer ran /export ai-logs/S4-claude-code.md and /export ai-logs/S5-claude-code.md"
+      ]
+    },
+    {
+      "id": "S7",
+      "date": "2026-12-05",
+      "tool": "Claude Code (CLI) + Claude in Chrome extension",
+      "model": "claude-opus-5-5",
+      "start_time": "19:30 +05:30",
+      "end_time": "19:45 +05:30",
+      "hours": 0.25,
+      "goal": "Status-aware submission success screen; home-page story wall connected to approved stories in PostgreSQL (public list endpoint, load more, loading/empty/error states, public story page); shared validation module for frontend and backend; tests and browser E2E. Also trimmed the S6 log export.",
+      "log_file": "ai-logs/S7-claude-code.md",
+      "commits": [
+        "6a326ca docs(ai-logs): add trimmed S6 conversation export",
+        "30b72cd refactor: share story validation between frontend and backend",
+        "c152e54 feat(backend): add public story wall endpoint GET /api/entries",
+        "0807584 fix(frontend): keep Zod tree-shakable when using the shared schema",
+        "75fb138 feat(frontend): show the real moderation result after submitting",
+        "63234e7 feat(frontend): connect the story wall to approved stories in PostgreSQL",
+        "07de424 fix(frontend): bring the submission result into view"
+      ],
+      "files": [
+        "shared/package.json",
+        "shared/validation/entrySchema.js",
+        "backend/src/validators/entryValidator.js",
+        "backend/src/utils/slug.js",
+        "backend/src/services/entryService.js",
+        "backend/src/controllers/entryController.js",
+        "backend/src/routes/entryRoutes.js",
+        "backend/tests/sharedValidation.test.js",
+        "backend/tests/publicStories.test.js",
+        "backend/tests/entries.db.test.js",
+        "frontend/vite.config.js",
+        "frontend/src/utils/validation.js",
+        "frontend/src/utils/constants.js",
+        "frontend/src/services/storyService.js",
+        "frontend/src/components/submission/SubmissionSuccess.jsx",
+        "frontend/src/components/submission/StoryForm.jsx",
+        "frontend/src/components/home/FeaturedStories.jsx",
+        "frontend/src/components/home/StoryCard.jsx",
+        "frontend/src/pages/StoryPage.jsx",
+        "frontend/src/App.jsx",
+        "frontend/src/data/featuredStories.js (deleted)",
+        "frontend/tests/sharedValidation.test.js",
+        "frontend/tests/SubmissionSuccess.test.jsx",
+        "frontend/tests/StoryForm.test.jsx",
+        "frontend/tests/storyService.test.js",
+        "frontend/tests/storyWall.test.jsx",
+        "frontend/tests/fakeStoriesApi.js",
+        "frontend/tests/routing.test.jsx",
+        "ai-logs/S6-claude-code.md",
+        "ai-logs/README.md",
+        "README.md",
+        "DEVELOPMENT_LOG.md",
+        "AI_USAGE.md",
+        "AI_SESSIONS.json"
+      ],
+      "kept": [
+        "Existing FeaturedStories section, grid and StoryCard design (only data source, caption, link and states added)",
+        "Backend validation behaviour and all messages unchanged",
+        "Groq moderation and admin authentication code untouched"
+      ],
+      "changed": [
+        "Shared schema factory receives only the Zod builders it needs in the frontend (bundle size)",
+        "Result card scrolls into view after submitting (found in E2E)",
+        "Story-page test split after a wrong findAll count"
+      ],
+      "rejected": [
+        "Importing zod from shared/ directly (shared/ has no node_modules)",
+        "A new workspace/package setup for shared/ (unnecessary restructuring)",
+        "Starting the backend with MOCK_AI=false and no key for E2E (env check refuses it, correctly)"
+      ],
+      "mistakes_caught": [
+        {
+          "mistake": "Passing the whole z namespace made the frontend bundle 705 kB",
+          "how_caught": "Build size compared with S6; old vs new build checked for Zod locale strings",
+          "fix": "Pass only the five builders used (0807584)"
+        },
+        {
+          "mistake": "Assumed the backend would start with MOCK_AI=false and no key",
+          "how_caught": "Temporary server exited with the env validation message",
+          "fix": "Per-process fetch stub (scratchpad --import) answering 503 for Groq"
+        },
+        {
+          "mistake": "TaskStop left the temporary Vite child on :5174 again",
+          "how_caught": "Port check after cleanup",
+          "fix": "Verified by command line and start time, stopped PID 32460"
+        },
+        {
+          "mistake": "Test used findAll after two renders; patch script failed on CRLF file",
+          "how_caught": "Failing test / script error",
+          "fix": "Split test; redid edit with the Edit tool"
+        }
+      ],
+      "written_by_hand": [
+        "Developer exported ai-logs/S6-claude-code.md and set admin values in backend/.env"
       ]
     }
   ]

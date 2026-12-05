@@ -12,8 +12,9 @@ A full-stack web platform for the Kadak Chai Co. **#MyChaiBreak** campaign. Subm
 
 | Route | Page | What it does |
 |-------|------|--------------|
-| `/` | Home | Navbar, campaign hero with an animated SVG cup of chai (rising steam, hover lift, reduced-motion aware), about section, "How it works", featured example stories, CTA, footer |
-| `/submit` | Story submission | Full name, city, email-or-phone, story (max 300 chars), consent. Live character counter, Zod validation, focus on first error, loading / success / error states. **Sends the story to `POST /api/entries`**; the success screen shows the entry's public slug as the reference. |
+| `/` | Home | Navbar, campaign hero with an animated SVG cup of chai (rising steam, hover lift, reduced-motion aware), about section, "How it works", **story wall with real approved stories** (AI caption, category, display name, city; 6 per page with "Load more"; loading, empty and error/retry states; each card links to its story page), CTA, footer |
+| `/submit` | Story submission | Full name, city, email-or-phone, story (max 300 chars), consent. Live character counter, Zod validation, focus on first error, loading / success / error states. **Sends the story to `POST /api/entries`**. The success screen follows the **status returned by the API**: approved (link to the public story), rejected (polite explanation), pending review (received, awaiting manual review). A missing or unexpected status is shown as "received" — the UI never assumes approval. |
+| `/stories/:slug` | Public story | One **approved** story: caption, category, story, display name, city, date. Anything else (pending, pending_review, rejected, unknown, invalid link) shows "Story not found". |
 | `/admin/login` | Admin login | Username + password, checked by the server. On success the server sets an HTTP-only session cookie. Wrong credentials show "Invalid username or password." |
 | `/admin` | Admin dashboard | Sidebar layout (drawer on mobile), stat cards (total, pending review, approved, rejected), status tabs (all / pending review / approved / rejected), debounced search, pagination, table (cards on mobile). **Real data** from `/api/admin`. Filters are kept in the URL. |
 | `/admin/submissions/:id` | Submission detail | `:id` is the story's reference (slug). Story, participant details (incl. contact and consent time), AI moderation panel (decision, reason, category, caption, model), and approve/reject buttons for stories **awaiting review** (`pending_review`, or `pending` from before AI moderation). |
@@ -29,6 +30,7 @@ Base URL in development: `http://localhost:5000/api` (the frontend reaches it th
 |---------------|---------|---------|--------|
 | `GET /api/health` | API is running | `200 { status: "ok" }` | – |
 | `POST /api/entries` | Submit a story; AI moderation runs automatically | `201 { entry: { slug, status, createdAt }, message }`, where `status` is `approved`, `rejected` or `pending_review` (`pending` only if saving the AI result failed) | `400` validation / invalid JSON, `409` conflict, `413` body too large, `429` rate limit, `503` database unavailable, `500` unexpected |
+| `GET /api/entries?page=&pageSize=` | Public story wall: **approved stories only**, newest first | `200 { entries: [{ slug, displayName, city, story, category, caption, createdAt }], total, page, pageSize, hasMore }`; `page` ≥ 1, `pageSize` 1–24 (default 6); unknown query parameters are ignored | `400` invalid paging values |
 | `GET /api/entries/:slug` | Read an **approved** story publicly | `200 { entry: { slug, displayName, city, story, category, caption, createdAt } }` | `400` invalid slug, `404` missing / pending / pending_review / rejected (same response, nothing leaks) |
 
 **`POST /api/entries` request body**
@@ -201,7 +203,7 @@ Kadak Chai Co/
 │   │   ├── utils/                      # AppError, slug, cookies
 │   │   ├── app.js                      # createApp() (no listen)
 │   │   └── server.js                   # starts the HTTP server
-│   ├── tests/                          # 101 tests (unit, mocked-DB API, real-DB integration)
+│   ├── tests/                          # 112 tests (unit, mocked-DB API, real-DB integration)
 │   ├── prisma.config.js
 │   ├── vitest.config.js
 │   └── .env.example
@@ -211,14 +213,16 @@ Kadak Chai Co/
 │   │   ├── components/                 # ui/, layout/, home/, submission/, admin/
 │   │   ├── pages/                      # one file per route
 │   │   ├── services/                   # apiClient, storyService, adminService (all real API)
-│   │   ├── data/                       # featuredStories (home page examples)
-│   │   ├── utils/                      # constants, validation (Zod), format
+│   │   ├── utils/                      # constants, validation (Zod, uses shared/), format
 │   │   ├── hooks/                      # useDebouncedValue
 │   │   ├── App.jsx  main.jsx  index.css
-│   ├── tests/                          # 50 tests (+ fakeAdminApi.js helper)
+│   ├── tests/                          # 91 tests (+ fakeAdminApi.js, fakeStoriesApi.js helpers)
 │   ├── index.html
 │   ├── vite.config.js
 │   └── .env.example
+├── shared/
+│   ├── package.json                    # { "type": "module" }, no dependencies
+│   └── validation/entrySchema.js       # story rules used by BOTH apps (limits, messages, normalisation, slug pattern)
 ├── ai-logs/                            # exported AI conversations (S1-..., S2-..., ...)
 ├── README.md
 ├── DEVELOPMENT_LOG.md
@@ -325,8 +329,8 @@ Real values go in `.env` files. These are git-ignored and must never be committe
 
 | App | Tests | What is covered |
 |-----|-------|-----------------|
-| backend | 101 (8 files) | Validation and normalisation; slug generation; API with mocked DB (201, 400, 409, 413, 429, 503, 500 without leaks, slug retry, invalid JSON); **AI moderation** with faked Groq responses (approved, rejected, invalid answers, HTTP errors, network error, timeouts, mock mode, no secrets in logs); **admin auth** (cookie flags, hashed token storage, same 401 for wrong user/password, login rate limit, CSRF Origin/JSON checks, 503 when unconfigured, 401 on every protected route without or with an expired/tampered session); **real PostgreSQL integration** (persistence, unique slug, approved-only public access, `pending_review` on Groq failure, session lifecycle, stats, filters, search, pagination, admin details, approve/reject only awaiting-review stories, public visibility after decisions) |
-| frontend | 50 (7 files) | Validation, form states, routing, ChaiCup, story service, and the **admin UI against a fake `/api/admin`**: login (incl. wrong credentials), logout, redirects when signed out or expired, no browser storage, stats, status filters, debounced search, pagination, detail view with AI fields, approve/reject |
+| backend | 112 (10 files) | Validation and normalisation; **shared validation** (same schema, limits, messages and slug pattern as the frontend); **public story wall** (only `status: approved` and public columns are queried, paging, invalid paging values, extra query parameters cannot widen the filter; real DB: rejected/pending/pending_review never listed, no contact or consent data); slug generation; API with mocked DB (201, 400, 409, 413, 429, 503, 500 without leaks, slug retry, invalid JSON); **AI moderation** with faked Groq responses (approved, rejected, invalid answers, HTTP errors, network error, timeouts, mock mode, no secrets in logs); **admin auth** (cookie flags, hashed token storage, same 401 for wrong user/password, login rate limit, CSRF Origin/JSON checks, 503 when unconfigured, 401 on every protected route without or with an expired/tampered session); **real PostgreSQL integration** (persistence, unique slug, approved-only public access, `pending_review` on Groq failure, session lifecycle, stats, filters, search, pagination, admin details, approve/reject only awaiting-review stories, public visibility after decisions) |
+| frontend | 91 (10 files) | Validation (incl. **same results as the shared backend schema**), form states, **success screen for every status** (approved/rejected/pending_review/pending/missing/unexpected — never claims approval), **story wall** (loading, stories with caption/category/name/city, links, load more, empty, error + retry, load-more failure, malformed items), **public story page** (found, no caption, not found, invalid link, error + retry), routing, ChaiCup, story service, and the **admin UI against a fake `/api/admin`**: login (incl. wrong credentials), logout, redirects when signed out or expired, no browser storage, stats, status filters, debounced search, pagination, detail view with AI fields, approve/reject |
 
 Tests never call the real Groq API: `vitest.config.js` forces `MOCK_AI=true` and blanks `GROQ_API_KEY`, and Groq tests use a fake `fetch`. DB integration tests run against `kadak_chai_test`, which is migrated automatically before tests and wiped between tests. They are skipped when `TEST_DATABASE_URL` is empty, and refuse to run if it points to the dev database.
 
@@ -368,30 +372,33 @@ Tests never call the real Groq API: `vitest.config.js` forces `MOCK_AI=true` and
 | Cookie limited to `Path=/api/admin`, `SameSite=Strict` | The cookie is never sent with public or cross-site requests. |
 | Manual decisions only for stories awaiting review | Follows the brief. AI-decided stories can't be changed by mistake, and the atomic update prevents double decisions. Legacy `pending` rows are included because nothing else would ever decide them. |
 | Admin list and filters are server-side with pagination | Works with many submissions; contact details are only loaded on the detail page. |
+| Story validation lives in `shared/validation/entrySchema.js`, a factory that receives Zod | Both apps use the same rules and messages without a new package or workspace setup. The shared folder needs no `node_modules` because each app passes in its own Zod (both 4.6.7). The frontend passes only the Zod builders it needs, so Vite can still tree-shake Zod. The backend still validates every request. |
+| Public story wall: `GET /api/entries` with small pages and `hasMore` | One query shape (`PUBLIC_SELECT`/`PUBLIC_WHERE`) for the list and the single story, so private columns are never read for public responses. |
+| Story detail page at `/stories/:slug` | There was no public story page yet; the wall and the "approved" success screen needed one to link to. It reuses existing UI components and styles. |
 | Admin routes use the slug as `:id` | It's the reference participants see and is already unique, so no internal UUIDs are exposed. |
 
 ---
 
 ## Unfinished Work / Known Issues
 
-- **Admin login is disabled until `ADMIN_USERNAME`, `ADMIN_PASSWORD` and `SESSION_SECRET` are added to `backend/.env`** (the developer must choose them).
+- Admin login needs `ADMIN_USERNAME`, `ADMIN_PASSWORD` and `SESSION_SECRET` in `backend/.env` (the developer has now set them; they are not in Git).
 - **Single admin account**, no roles, no password change in the UI, and no audit log beyond `reviewedBy`/`reviewedAt`.
 - **Admins can't override AI decisions** (only stories awaiting review can be changed). A wrongly approved story must currently be changed in the database.
 - The admin password is stored in plain text in `.env` (only on the server). The login rate limit, like the submission limit, is in memory.
 - **No automatic retry** of AI moderation for `pending_review` entries (or for `pending` entries saved before this phase).
-- **The success screen text is unchanged** ("Our team will review it soon"), even when the AI approved or rejected the story instantly. The frontend design was not to be changed; the API already returns the real status and a matching `message`.
 - **AI approvals go public immediately;** admins only see them afterwards in the dashboard.
 - **The Groq call is synchronous**, so a submission can take up to `GROQ_TIMEOUT_MS` (default 10 s) when Groq is slow.
 - The mock moderator's rules are simple keyword checks, meant only for development and tests.
-- **No public story-wall page** that uses `GET /api/entries/:slug` yet (the endpoint exists and is tested).
-- **Validation rules are duplicated** in `frontend/src/utils/validation.js` and `backend/src/validators/entryValidator.js`; they must be kept in sync by hand.
+- The story wall uses "Load more" (no page numbers or infinite scroll) and has no category filter or search.
+- Public story pages are rendered in the browser (no server-side rendering), so link previews on social media show only the site title.
+- Only the **story** rules are shared. The admin login schema is still defined separately in each app (it is small and only checks for empty/long values).
 - **The rate limiter uses in-memory storage:** limits reset on restart and aren't shared across multiple server instances.
 - **Local database security:** the developer's PostgreSQL role password is very short, and the Scoop data folder (not the one currently running) uses `trust` local auth. Fine for local development only.
 - **`npm audit` reports 3 high-severity advisories in the backend**, all from `effect` via the **dev-only** Prisma CLI (`prisma` → `@prisma/config` → `effect`). The only automatic fix downgrades Prisma to 6.12.0 (breaking), so it was not applied. The new runtime packages added no advisories. The frontend audit is clean.
 - No linting/formatting (ESLint/Prettier) configured yet.
-- Production JS bundle is ~403 kB (124 kB gzip); no route-level code splitting yet.
+- Production JS bundle is ~409 kB (125 kB gzip); no route-level code splitting yet.
 - Favicon is SVG only (no `.ico`/PNG or `apple-touch-icon`).
-- `ai-logs/S6-claude-code.md` must be exported by the developer (see `ai-logs/README.md`).
+- `ai-logs/S7-claude-code.md` must be exported by the developer (see `ai-logs/README.md`).
 
 ---
 
@@ -405,5 +412,6 @@ Tests never call the real Groq API: `vitest.config.js` forces `MOCK_AI=true` and
 | 2026-12-05 | Phase 3: backend (entries API, PostgreSQL) | 16:03 – ~16:28 (AI session S4, including the developer's database setup pause) | ~0.42 | Timestamps from the Claude Code session, migration name and git commits |
 | 2026-12-05 | AI moderation (Groq) | 18:29 – ~18:41 (AI session S5) | ~0.20 | Timestamps from the Claude Code session, migration name and git commits |
 | 2026-12-05 | Admin authentication + dashboard | 18:55 – ~19:09 (AI session S6) | ~0.23 | Timestamps from the Claude Code session, migration name and git commits |
+| 2026-12-05 | Status-aware success screen, live story wall, shared validation | 19:30 – ~19:45 (AI session S7) | ~0.25 | Timestamps from the Claude Code session and git commits |
 
-**Total so far:** ~1.5 h (AI-assisted sessions only). *The developer should add time spent outside the AI sessions, e.g. reviewing and testing. Only measured time is recorded here.*
+**Total so far:** ~1.75 h (AI-assisted sessions only). *The developer should add time spent outside the AI sessions, e.g. reviewing and testing. Only measured time is recorded here.*
