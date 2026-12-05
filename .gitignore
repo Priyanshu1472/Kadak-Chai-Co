@@ -1,0 +1,28 @@
+# ---------- Dependencies ----------
+node_modules/
+
+# ---------- Environment / secrets ----------
+# Never commit real secrets. Only .env.example files are tracked.
+.env
+.env.*
+!.env.example
+
+# ---------- Build output ----------
+dist/
+build/
+coverage/
+
+# ---------- Logs ----------
+logs/
+*.log
+npm-debug.log*
+
+# ---------- Editor / OS ----------
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# ---------- Claude Code local settings ----------
+.claude/settings.local.json
