@@ -2,7 +2,22 @@
 
 A full-stack web platform for the Kadak Chai Co. **#MyChaiBreak** campaign. AI features (via the Groq API) are planned for a later phase.
 
-> **Status:** Phase 0, project initialization only. No application features are built yet.
+> **Status:** Phase 1, frontend UI complete with **mock data**. The backend API, database and AI moderation are not built yet.
+
+---
+
+## Features (Phase 1: frontend)
+
+| Route | Page | What it does |
+|-------|------|--------------|
+| `/` | Home | Navbar, campaign hero, about section, "How it works", featured example stories, CTA, footer |
+| `/submit` | Story submission | Full name, city, email-or-phone, story (max 300 chars), consent. Live character counter, Zod validation, focus on first error, loading / success / error states |
+| `/admin/login` | Admin login | Email + password form with validation (**mock login: any valid email + 6+ char password**) |
+| `/admin` | Admin dashboard | Sidebar layout (drawer on mobile), stat cards, status tabs, search, table (cards on mobile). Filters are kept in the URL (`?status=pending&q=pune`) |
+| `/admin/submissions/:id` | Submission detail | Story, participant details, AI moderation placeholder panel, approve/reject actions |
+| `*` | 404 | "This cup is empty" page |
+
+All data comes from mock services in `frontend/src/services/`. They return Promises shaped like future API responses, so connecting the backend later only changes those files.
 
 ---
 
@@ -11,7 +26,9 @@ A full-stack web platform for the Kadak Chai Co. **#MyChaiBreak** campaign. AI f
 | Layer      | Technology                                  | Installed version |
 |------------|---------------------------------------------|-------------------|
 | Frontend   | React, Vite, JavaScript (JSX)               | React 19.3.1, Vite 8.4.1 |
+| Routing    | React Router (`react-router-dom`)           | 7.18.7 |
 | Styling    | Tailwind CSS (via `@tailwindcss/vite`)      | 4.3.5 |
+| Fonts      | Fraunces + Inter (self-hosted via `@fontsource-variable`) | 5.3.0 |
 | Backend    | Node.js, Express.js                         | Node 24.16.0 (local), Express 5.3.0 |
 | Database   | PostgreSQL + Prisma ORM                     | PostgreSQL 18.7 (local), Prisma 7.10.1 |
 | Validation | Zod                                         | 4.6.7 |
@@ -61,11 +78,22 @@ Kadak Chai Co/
 ├── frontend/
 │   ├── public/
 │   ├── src/
-│   │   ├── components/  pages/  services/  hooks/  utils/  assets/
-│   │   ├── App.jsx              # placeholder screen
-│   │   ├── main.jsx
-│   │   └── index.css            # Tailwind entry
-│   ├── tests/
+│   │   ├── components/
+│   │   │   ├── ui/              # Button, FormField, Alert, StatusBadge, Logo, Icons, ...
+│   │   │   ├── layout/          # Navbar, Footer, PublicLayout, navLinks
+│   │   │   ├── home/            # Hero, CampaignIntro, HowItWorks, FeaturedStories, StoryCard, CtaBanner
+│   │   │   ├── submission/      # StoryForm, CharacterCounter, SubmissionSuccess
+│   │   │   └── admin/           # AdminLayout, ProtectedRoute, StatCard, SubmissionFilters,
+│   │   │                        # SubmissionsTable, AiDecisionPanel, StatusActions
+│   │   ├── pages/               # one file per route
+│   │   ├── services/            # storyService, adminService (MOCK, API-shaped)
+│   │   ├── data/                # featuredStories (examples), mockSubmissions
+│   │   ├── utils/               # constants, validation (Zod), format, delay
+│   │   ├── hooks/  assets/      # (empty)
+│   │   ├── App.jsx              # all routes
+│   │   ├── main.jsx             # BrowserRouter + fonts
+│   │   └── index.css            # Tailwind v4 @theme: chai palette, fonts, animations
+│   ├── tests/                   # Vitest + Testing Library (30 tests)
 │   ├── index.html
 │   ├── vite.config.js           # React + Tailwind plugins, /api proxy, Vitest config
 │   └── .env.example
@@ -155,6 +183,15 @@ Real values go in `.env` files. These are git-ignored and must never be committe
 | Tailwind v4 via `@tailwindcss/vite` | No `tailwind.config.js` or PostCSS config needed. A single `@import "tailwindcss"` does the job. |
 | Vite dev proxy for `/api` | Frontend uses relative URLs, avoiding CORS issues in development. |
 | Groq key only on the backend | API keys must never reach the browser bundle. |
+| React Router with nested layouts (`PublicLayout`, `ProtectedRoute` → `AdminLayout`) | Shared navbar/footer and sidebar are written once. The admin guard sits in one place. |
+| Zod also on the frontend | Same validation library as the backend. Schemas live in `utils/validation.js` and can be shared later. Frontend validation is for user experience only; the backend must validate again. |
+| Mock services with API-shaped async functions | Pages don't know the data is fake. Only `services/*.js` change when the API is ready. |
+| Self-hosted fonts via `@fontsource-variable` | No requests to Google Fonts at runtime (privacy, works offline). |
+| Inline SVG icon set (`components/ui/Icons.jsx`) | Avoids an icon library dependency for ~20 icons. |
+| Dashboard filters stored in the URL | Filters survive the "Back" button from the detail page and can be shared as links. |
+| Mock admin login accepts any valid email/password | No backend exists yet, so there is nothing secure to check against. The UI and login page say clearly that it is demo mode. **This is not security.** |
+| AI fields (`aiDecision`, `aiScore`, `aiReason`) already in mock data, shown as placeholders | The detail UI is ready for the Groq phase. The panel states that a person makes the final decision. |
+| Brand colours as Tailwind theme tokens (`cream-*`, `chai-*`, `brew-*`) | One place to change the palette, and consistent class names. |
 
 ---
 
@@ -164,8 +201,12 @@ Real values go in `.env` files. These are git-ignored and must never be committe
 - **No database created yet.** A local `kadak_chai` database has not been created or connected.
 - **`npm audit` reports 3 high-severity advisories in the backend**, all from the `effect` package, a transitive dependency of the **dev-only** Prisma CLI (`prisma` → `@prisma/config` → `effect`). The only automatic fix (`npm audit fix --force`) downgrades Prisma to 6.12.0, a breaking change, so it was not applied. Re-check when Prisma publishes a patched release. The frontend audit is clean.
 - No linting/formatting (ESLint/Prettier) configured yet.
-- No application features (by design for this phase).
-- `ai-logs/S1-claude-code.md` must be exported by the developer from Claude Code (see `ai-logs/README.md`).
+- **Frontend uses mock data only.** Story submissions are not saved anywhere, and approve/reject changes reset on page reload.
+- **Admin login is a UI mock**: no real authentication or authorization. It must be replaced by backend auth before any real use.
+- AI moderation panel is a placeholder. The Groq integration is not started.
+- No public "story wall" page yet. Home page stories are illustrative examples.
+- Production JS bundle is ~396 kB (122 kB gzip). Route-level code splitting has not been done.
+- `ai-logs/S1-claude-code.md` and `ai-logs/S2-claude-code.md` must be exported by the developer from Claude Code (see `ai-logs/README.md`).
 
 ---
 
@@ -174,5 +215,6 @@ Real values go in `.env` files. These are git-ignored and must never be committe
 | Date | Phase | Time (IST) | Hours | Source |
 |------|-------|-----------|-------|--------|
 | 2026-12-05 | Phase 0: initialization | 14:03 – ~14:10 (AI session S1) | ~0.12 | Timestamps from the Claude Code session and git commits |
+| 2026-12-05 | Phase 1: frontend UI | 14:21 – ~14:42 (AI session S2) | ~0.35 | Timestamps from the Claude Code session and git commits |
 
-**Total so far:** ~0.12 h (AI-assisted session only). *The developer should add time spent outside the AI session, e.g. reviewing and testing. Only measured time is recorded here.*
+**Total so far:** ~0.47 h (AI-assisted sessions only). *The developer should add time spent outside the AI session, e.g. reviewing and testing. Only measured time is recorded here.*

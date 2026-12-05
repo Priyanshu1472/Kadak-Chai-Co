@@ -92,3 +92,88 @@ Verification:
 - Export this conversation to `ai-logs/S1-claude-code.md` (developer action).
 - Confirm `AI_SESSIONS.json` matches the exact structure in the assignment brief.
 - Create the local PostgreSQL database and `backend/.env`.
+
+---
+
+## 2026-12-05: Session S2: Frontend UI (Phase 1)
+
+**Tool:** Claude Code (CLI), model Claude Opus 5.5 (`claude-opus-5-5`). Browser checks via the Claude in Chrome extension.
+**Time:** 14:21 – ~14:42 IST
+**Goal:** Complete frontend interface (home, story form, admin login, dashboard, detail view) with mock data. No backend work.
+
+### 1. Dependencies
+```bash
+cd frontend
+npm install react-router-dom zod @fontsource-variable/fraunces @fontsource-variable/inter
+npm install -D @testing-library/user-event
+```
+Installed: react-router-dom 7.18.7, zod 4.6.7, @fontsource-variable/fraunces 5.3.0, @fontsource-variable/inter 5.3.0. `npm audit`: 0 vulnerabilities.
+
+### 2. Foundation. Commit `aa6bee9`
+- `src/index.css`: Tailwind v4 `@theme` tokens (`cream-*`, `chai-*`, `brew-*`), font families, `fade-up` / `steam` keyframes, `prefers-reduced-motion` handling.
+- `src/main.jsx`: `BrowserRouter` and self-hosted fonts.
+- `src/utils/`: `constants.js`, `validation.js` (Zod story + login schemas, `validate()` helper), `format.js`, `delay.js`.
+- `src/data/`: `featuredStories.js` (illustrative examples), `mockSubmissions.js` (12 entries, AI fields `null`).
+- `src/services/`: `storyService.js`, `adminService.js` (mock, in-memory, sessionStorage-based mock session).
+
+### 3. UI kit and layout. Commit `16f2902`
+- `components/ui/`: Button, FormField (Field/Input/TextArea/Checkbox with `aria-invalid` + `aria-describedby`), Alert, StatusBadge, Spinner, Logo, SectionHeading, Icons.
+- `components/layout/`: Navbar (sticky, mobile menu), Footer, PublicLayout (scroll-to-hash / scroll-to-top), navLinks.
+
+### 4. Home page and story form. Commit `40a7a1e`
+- `components/home/`: Hero (CSS-only illustrated cup), CampaignIntro, HowItWorks, FeaturedStories, StoryCard, CtaBanner.
+- `components/submission/`: StoryForm, CharacterCounter, SubmissionSuccess.
+- `pages/`: HomePage, SubmitStoryPage, NotFoundPage.
+
+### 5. Admin UI. Commit `232e7eb`
+- `components/admin/`: ProtectedRoute, AdminLayout (sidebar + mobile drawer), StatCard, SubmissionFilters, SubmissionsTable, AiDecisionPanel, StatusActions.
+- `pages/`: AdminLoginPage, AdminDashboardPage, SubmissionDetailPage. `App.jsx` holds all routes.
+
+### 6. Tests. Commit `2d07e34`
+- Removed `tests/App.test.jsx` (the old placeholder test; `App` now needs a router).
+- Added `validation.test.js`, `adminService.test.js`, `StoryForm.test.jsx`, `routing.test.jsx`, `AdminDashboard.test.jsx`. `tests/setup.js` mocks `delay()` and stubs `scrollTo`/`scrollIntoView` for jsdom.
+
+**Error 1: failing test "shows an error and keeps the answers when submission fails".**
+- Output: `Error: Network error.` pointing at the `mockRejectedValue(...)` line. 29/30 passed.
+- First (wrong) theory: an eagerly created rejected promise is reported as unhandled. I switched to `mockImplementation(async () => { throw ... })`, and it **still failed**.
+- Debugging: a standalone debug test showed the component did render the error alert. Then I added step logs to the real test: every assertion passed, and the error came *after* the test body.
+- **Root cause:** `beforeEach(() => vi.mocked(submitStory).mockReset())` returns the mock function (arrow without braces). Vitest runs a function returned from `beforeEach` as a teardown hook, so it called `submitStory()` after the test and the mock threw.
+- Fix: `beforeEach(() => { ...; })` in all 3 test files. Restored the original `mockRejectedValue`. Result: **30/30 passed**.
+
+### 7. Browser verification (Claude in Chrome, Vite dev server)
+- The Chrome window could not be resized below its screen-locked width at first, so I loaded routes in same-origin iframes at fixed widths and compared `scrollWidth` with `clientWidth`.
+- Matrix: 7 routes (`/`, `/submit`, `/admin/login`, `/does-not-exist`, `/admin`, `/admin/submissions/SUB-1012`, `/admin/submissions/SUB-1006`) × widths 320, 375, 640, 768, 900, 1024, 1440.
+
+**Error 2: horizontal overflow at 768px on `/` and `/submit` (+29px).**
+- My first detector blamed a decorative blur circle, but that element is clipped by `overflow-hidden`. A second bug in the detector: I read `scrollWidth` after removing the iframe (reported 0).
+- A scrolled screenshot showed the whole page shifted. Measuring the text range showed the footer `#MyChaiBreak` (`text-4xl`) was 262px wide in a 208px footer column.
+- Fix: `text-2xl lg:text-4xl` in `Footer.jsx`.
+
+**Error 3: overflow at 1024px on the submission detail page (+15px).**
+- First I suspected scrollbar toggling. Measuring at heights 600/900/1400 ruled that out, because the overflow was constant.
+- Cause: the Approve/Reject button row needed 240px inside a 160px column (`lg:grid-cols-3` next to the 256px sidebar).
+- Fix: 3-column grid only from `xl`, plus `min-w-0` on grid children.
+
+Other visual fixes: hero steam moved from `top-[14%]` to `top-[30%]` so it rises from the cup. The status-tab scrollbar is hidden on mobile. The login "Demo mode" alert got top spacing.
+
+After the fixes: **all 49 route/width combinations had no horizontal overflow.**
+Screens checked visually: home (desktop sections, mobile, mobile menu open), submit (desktop, mobile with validation errors), admin login, dashboard (desktop table, mobile cards, mobile drawer), detail page.
+End-to-end in the real tab: navbar "How it works" from `/submit` → routed to `/#how-it-works` and scrolled to the section. Hero CTA → `/submit` at the top. Filled form → counter `67/300` → button "Submitting your story…" (disabled) → "Thank you, Test!" with reference ID.
+Console: no errors or warnings (only React DevTools info).
+Note: Chrome autofilled saved values into the login fields. These were not read or submitted.
+
+### 8. Final results
+| Check | Result |
+|-------|--------|
+| `npm test` | **5 files, 30 tests passed** |
+| `npm run build` | Built in 378 ms. CSS 56.28 kB (9.79 kB gzip), JS 396.04 kB (121.56 kB gzip), plus font files |
+| `npm audit` (frontend) | 0 vulnerabilities |
+| Responsive overflow matrix | 49/49 ok |
+
+### 9. Documentation
+- Updated README, DEVELOPMENT_LOG, AI_USAGE, AI_SESSIONS (added the S1 docs commit `fd3b011` that was missing).
+- Restored `frontend/src/hooks/.gitkeep` (deleted by mistake during this session; the folder is listed in the README).
+
+### Pending after S2
+- Export S1 and S2 conversations to `ai-logs/`.
+- Backend API, database models, real admin auth, Groq moderation.

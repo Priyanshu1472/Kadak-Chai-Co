@@ -27,3 +27,4 @@ At the end of a session, run this in Claude Code:
 | Session | File | Status |
 |---------|------|--------|
 | S1 | `S1-claude-code.md` | Pending export by developer |
+| S2 | `S2-claude-code.md` | Pending export by developer |

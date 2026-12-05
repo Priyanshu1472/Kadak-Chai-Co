@@ -1,7 +1,7 @@
 {
   "candidate": "Priyanshu Arora",
   "project": "Kadak Chai Co. – #MyChaiBreak AI Campaign Platform",
-  "total_hours": 0.12,
+  "total_hours": 0.47,
   "sessions": [
     {
       "id": "S1",
@@ -16,7 +16,8 @@
       "commits": [
         "5a88e1c chore: add root .gitignore for node, env files and build output",
         "ac8b101 chore(backend): scaffold Express API with Prisma, Zod env validation and Vitest",
-        "c76cae6 chore(frontend): scaffold React + Vite app with Tailwind CSS v4 and Vitest"
+        "c76cae6 chore(frontend): scaffold React + Vite app with Tailwind CSS v4 and Vitest",
+        "fd3b011 docs: add README, development log, AI usage record, AI sessions and ai-logs folder"
       ],
       "files": [
         ".gitignore",
@@ -66,6 +67,84 @@
           "mistake": "AI installed prisma without a version pin, so it got 8.0.0-rc.40 while @prisma/client was 7.10.1",
           "how_caught": "npm ls --depth=0 showed the mismatch; npm view prisma dist-tags confirmed latest pointed to an RC",
           "fix": "npm install -D prisma@7.10.1; verified with npx prisma --version"
+        }
+      ],
+      "written_by_hand": []
+    },
+    {
+      "id": "S2",
+      "date": "2026-12-05",
+      "tool": "Claude Code (CLI) + Claude in Chrome extension",
+      "model": "claude-opus-5-5",
+      "start_time": "14:21 +05:30",
+      "end_time": "14:42 +05:30",
+      "hours": 0.35,
+      "goal": "Phase 1: complete frontend UI (home, story form, admin login, dashboard, detail view) with mock data; tests, build and responsive verification.",
+      "log_file": "ai-logs/S2-claude-code.md",
+      "commits": [
+        "aa6bee9 feat(frontend): add design tokens, Zod validation, mock data and mock services",
+        "16f2902 feat(frontend): add reusable UI components and public layout",
+        "40a7a1e feat(frontend): build home page and story submission form",
+        "232e7eb feat(frontend): add admin login, dashboard and submission detail UI",
+        "2d07e34 test(frontend): add validation, service, form, routing and dashboard tests"
+      ],
+      "files": [
+        "frontend/package.json",
+        "frontend/package-lock.json",
+        "frontend/src/index.css",
+        "frontend/src/main.jsx",
+        "frontend/src/App.jsx",
+        "frontend/src/utils/constants.js",
+        "frontend/src/utils/validation.js",
+        "frontend/src/utils/format.js",
+        "frontend/src/utils/delay.js",
+        "frontend/src/data/featuredStories.js",
+        "frontend/src/data/mockSubmissions.js",
+        "frontend/src/services/storyService.js",
+        "frontend/src/services/adminService.js",
+        "frontend/src/components/ui/*.jsx (Alert, Button, FormField, Icons, Logo, SectionHeading, Spinner, StatusBadge)",
+        "frontend/src/components/layout/* (Navbar, Footer, PublicLayout, navLinks)",
+        "frontend/src/components/home/* (Hero, CampaignIntro, HowItWorks, FeaturedStories, StoryCard, CtaBanner)",
+        "frontend/src/components/submission/* (StoryForm, CharacterCounter, SubmissionSuccess)",
+        "frontend/src/components/admin/* (AdminLayout, ProtectedRoute, StatCard, SubmissionFilters, SubmissionsTable, AiDecisionPanel, StatusActions)",
+        "frontend/src/pages/* (HomePage, SubmitStoryPage, AdminLoginPage, AdminDashboardPage, SubmissionDetailPage, NotFoundPage)",
+        "frontend/tests/* (setup, validation, adminService, StoryForm, routing, AdminDashboard)",
+        "README.md",
+        "DEVELOPMENT_LOG.md",
+        "AI_USAGE.md",
+        "AI_SESSIONS.json"
+      ],
+      "kept": [
+        "Component/page/service/utils structure and chai design tokens as generated",
+        "Mock services with API-shaped async functions",
+        "Zod validation on the frontend",
+        "Dashboard filters stored in URL search params"
+      ],
+      "changed": [
+        "Footer hashtag text-4xl -> text-2xl lg:text-4xl (overflow at 768px)",
+        "Submission detail grid lg:grid-cols-3 -> xl:grid-cols-3 + min-w-0 (overflow at 1024px)",
+        "beforeEach hooks rewritten with braces in 3 test files (implicit-return teardown bug)",
+        "Hero steam position moved closer to the cup; status tab scrollbar hidden; login demo alert spacing"
+      ],
+      "rejected": [
+        "AI first diagnosis of the failing test (eager rejected promise) and its mockImplementation workaround: did not fix the failure, reverted",
+        "Hardcoded demo admin credentials: mock login accepts any valid email/password instead, clearly labelled as demo mode"
+      ],
+      "mistakes_caught": [
+        {
+          "mistake": "beforeEach(() => mock.mockReset()) implicitly returned the mock, which Vitest ran as a teardown and so called the throwing mock after the test; AI then misdiagnosed it as an unhandled eager rejection",
+          "how_caught": "First fix did not work; standalone debug test + per-step console.log showed all assertions passed and error came after the test body",
+          "fix": "Braces in beforeEach in all test files; original mockRejectedValue restored; 30/30 tests pass"
+        },
+        {
+          "mistake": "Footer hashtag (text-4xl) and detail-page 3-column grid overflowed horizontally at 768px and 1024px",
+          "how_caught": "Iframe-based scrollWidth vs clientWidth check across 7 routes x 7 widths in Chrome; text-range and element measurements",
+          "fix": "Responsive font size on footer hashtag; 3-column detail grid only from xl with min-w-0; 49/49 combinations pass"
+        },
+        {
+          "mistake": "Deleted frontend/src/hooks/.gitkeep while the README still lists the hooks/ folder",
+          "how_caught": "Reviewing the file list of commit aa6bee9",
+          "fix": "Restored the placeholder in the docs commit"
         }
       ],
       "written_by_hand": []

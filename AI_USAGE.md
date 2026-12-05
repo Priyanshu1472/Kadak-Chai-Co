@@ -9,6 +9,7 @@ An honest record of how AI tools were used on this project. Only real prompts, m
 | Session | Date | Tool | Model | Used for |
 |---------|------|------|-------|----------|
 | S1 | 2026-12-05 | Claude Code (CLI, Windows) | Claude Opus 5.5 (`claude-opus-5-5`) | Repo inspection, frontend/backend scaffolding, config, documentation |
+| S2 | 2026-12-05 | Claude Code (CLI, Windows) + Claude in Chrome extension | Claude Opus 5.5 (`claude-opus-5-5`) | Frontend UI components/pages, tests, browser-based responsive checks, documentation |
 
 Planned: the Groq API will be used *inside the product* (a runtime feature) in a later phase. That is not a development tool, so it is not counted here.
 
@@ -27,6 +28,17 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 
 *(Shortened here. The full text is in `ai-logs/S1-claude-code.md` once exported.)*
 
+### Prompt 2 (S2): Frontend interface
+> Act as a Senior React Developer and UI/UX Designer. Now implement the complete frontend interface using the existing React, Vite, JavaScript and Tailwind CSS setup.
+>
+> Design direction: warm chai-inspired colour palette (amber, cream, brown, off-white), attractive typography, modern cards/buttons/forms, subtle animations, fully responsive, consistent branding.
+>
+> Pages: 1. Home (navbar, hero, intro + CTA, how it works, featured stories, footer). 2. Story submission form (full name, city, email or phone, story max 300 chars, consent, character counter, validation, loading/success/error states). 3. Admin login UI. 4. Admin dashboard UI (sidebar, stat cards, submission table with search and status filters, entry details with AI decision placeholders, approve/reject UI).
+>
+> Rules: reusable components, JavaScript only, mock data where APIs are missing, no backend work … Final verification: run dev server, tests and build, fix errors, verify responsiveness and navigation …
+
+*(Shortened here. The full text will be in `ai-logs/S2-claude-code.md`.)*
+
 *More prompts will be added as later sessions happen (target: 3–5 important prompts in total).*
 
 ---
@@ -39,7 +51,21 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 - **Fix:** `npm install -D prisma@7.10.1`. Verified with `npx prisma --version` (both 7.10.1).
 - **Lesson:** Pin versions for packages that must stay in sync, and always read `npm ls` after installing.
 
-*Only one genuine mistake occurred in S1. The assignment asks for at least two. More will be recorded only if they actually happen; none are invented.*
+### Mistake 2 (S2): Test hook bug, then a wrong diagnosis
+- **What happened:** The AI wrote `beforeEach(() => vi.mocked(submitStory).mockReset())`. The arrow function without braces returns the mock, and Vitest runs a function returned from `beforeEach` as a **teardown**, so `submitStory()` was called again after the test. In the error-state test the mock throws, so the test failed with `Error: Network error.`
+- **Second mistake on top:** The AI first claimed the cause was an "eagerly created rejected promise". It changed the test to `mockImplementation(async () => { throw … })`, which did **not** fix it.
+- **How it was caught:** The first change didn't fix the failure. A standalone debug test proved the component worked. Step-by-step `console.log`s in the real test showed every assertion passing and the error arriving after the test body. That pointed to a hook.
+- **Fix:** Braces in `beforeEach` in all 3 test files. The original `mockRejectedValue` was restored and passes.
+- **Lesson:** Verify a hypothesis before calling it a fix. Watch for implicit returns in test hooks.
+
+### Mistake 3 (S2): Layouts that overflowed at tablet / small-laptop widths
+- **What happened:** The AI-designed footer used `text-4xl` for `#MyChaiBreak` in a 3-column grid. At 768px the text (262px) didn't fit its column (208px), and the whole page scrolled sideways. The submission detail page used `lg:grid-cols-3`, and at 1024px the Approve/Reject buttons (240px) didn't fit their 160px column.
+- **How it was caught:** Unit tests and the build passed; neither checks layout. The problems were found by an overflow check at 7 widths in the browser. The AI's first overflow detector was also wrong twice: it blamed a decorative element that was already clipped, and it read `scrollWidth` after removing the iframe. Text-range measurement found the real cause.
+- **Fix:** `text-2xl lg:text-4xl` on the footer hashtag. The detail grid switches to 3 columns only at `xl`, with `min-w-0` on its children. Re-check: 49/49 route/width combinations without overflow.
+- **Lesson:** Passing tests and builds don't prove a layout works. Measure at real breakpoints, especially exactly at `md` / `lg`.
+
+### Mistake 4 (S2, minor): Deleted a folder placeholder that was still documented
+- The AI removed `frontend/src/hooks/.gitkeep` while cleaning placeholders, so the empty `hooks/` folder disappeared from git even though README lists it. Caught while reviewing the first commit's file list and restored in the docs commit.
 
 ### Avoided problem (not counted as a mistake)
 - Before running `prisma init` in the repo, the AI ran it in a temporary folder first. It produced a TypeScript config and extra agent-skill folders, so the AI wrote `prisma.config.js` by hand instead.
@@ -51,5 +77,6 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 | Session | What | By |
 |---------|------|----|
 | S1 | *(none yet)* All S1 files were generated by Claude Code. The developer is reviewing them. | – |
+| S2 | *(none yet)* All S2 UI code, tests and docs were generated by Claude Code. The developer is reviewing them. | – |
 
 *The developer should list here any file or section they write or rewrite themselves in later sessions.*
