@@ -1,0 +1,6 @@
+{
+  "name": "kadak-chai-shared",
+  "private": true,
+  "description": "Plain JavaScript shared by frontend (Vite) and backend (Node). No dependencies: Zod is passed in by each app.",
+  "type": "module"
+}

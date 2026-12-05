@@ -3,8 +3,8 @@
 export const BRAND_NAME = 'Kadak Chai Co.';
 export const CAMPAIGN_TAG = '#MyChaiBreak';
 
-export const STORY_MAX_LENGTH = 300;
-export const STORY_MIN_LENGTH = 20;
+// Limits shared with the backend.
+export { STORY_MAX_LENGTH, STORY_MIN_LENGTH } from '../../../shared/validation/entrySchema.js';
 
 // Entry statuses (same values as the backend).
 // pending:        saved, AI moderation not finished (or saved before AI moderation existed)

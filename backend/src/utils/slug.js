@@ -4,7 +4,8 @@
 import { randomBytes } from 'node:crypto';
 
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
-export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// The pattern is shared with the frontend (shared/validation/entrySchema.js).
+export { SLUG_PATTERN } from '../../../shared/validation/entrySchema.js';
 
 export function slugify(text) {
   return text
