@@ -42,9 +42,10 @@ describe('storySchema', () => {
 });
 
 describe('loginSchema', () => {
-  it('requires a valid email and 6+ character password', () => {
-    const result = validate(loginSchema, { email: 'bad', password: '123' });
-    expect(result.errors.email).toBe('Enter a valid email address.');
-    expect(result.errors.password).toMatch(/at least 6/);
+  it('requires a username and a password (the server checks them)', () => {
+    const result = validate(loginSchema, { username: '   ', password: '' });
+    expect(result.errors.username).toBe('Username is required.');
+    expect(result.errors.password).toBe('Password is required.');
+    expect(validate(loginSchema, { username: ' admin ', password: 'x' }).data).toEqual({ username: 'admin', password: 'x' });
   });
 });
