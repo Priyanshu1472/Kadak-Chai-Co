@@ -72,26 +72,22 @@ export function toDisplayName(fullName) {
   return last ? `${first} ${last[0].toUpperCase()}.` : first;
 }
 
-/**
- * Returns a public view of an APPROVED entry, or null.
- * Pending/rejected entries are treated exactly like missing ones.
- */
-export async function getPublicEntry(slug) {
-  const entry = await prisma.entry.findFirst({
-    where: { slug, status: 'approved' },
-    select: {
-      slug: true,
-      fullName: true,
-      city: true,
-      story: true,
-      aiCategory: true,
-      aiCaption: true,
-      createdAt: true,
-    },
-  });
-  if (!entry) return null;
+// The ONLY columns ever read for public responses. Contact details, consent,
+// status and private AI fields (decision, reason, model) are never selected.
+const PUBLIC_SELECT = {
+  slug: true,
+  fullName: true,
+  city: true,
+  story: true,
+  aiCategory: true,
+  aiCaption: true,
+  createdAt: true,
+};
 
-  const { fullName, aiCategory, aiCaption, ...publicFields } = entry;
+// Only approved entries are public. Pending, pending_review and rejected never are.
+const PUBLIC_WHERE = { status: 'approved' };
+
+function toPublicEntry({ fullName, aiCategory, aiCaption, ...publicFields }) {
   return {
     ...publicFields,
     displayName: toDisplayName(fullName),
@@ -99,4 +95,28 @@ export async function getPublicEntry(slug) {
     category: aiCategory,
     caption: aiCaption,
   };
+}
+
+/**
+ * Returns a public view of an APPROVED entry, or null.
+ * Pending/rejected entries are treated exactly like missing ones.
+ */
+export async function getPublicEntry(slug) {
+  const entry = await prisma.entry.findFirst({ where: { ...PUBLIC_WHERE, slug }, select: PUBLIC_SELECT });
+  return entry ? toPublicEntry(entry) : null;
+}
+
+/** Approved entries for the public story wall, newest first. */
+export async function listPublicEntries({ page, pageSize }) {
+  const [rows, total] = await prisma.$transaction([
+    prisma.entry.findMany({
+      where: PUBLIC_WHERE,
+      select: PUBLIC_SELECT,
+      orderBy: [{ createdAt: 'desc' }, { slug: 'asc' }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+    prisma.entry.count({ where: PUBLIC_WHERE }),
+  ]);
+  return { entries: rows.map(toPublicEntry), total, page, pageSize, hasMore: page * pageSize < total };
 }

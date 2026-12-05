@@ -1,5 +1,5 @@
 // Request handlers for /api/entries. Validation runs before these (see routes).
-import { createEntry, getPublicEntry } from '../services/entryService.js';
+import { createEntry, getPublicEntry, listPublicEntries } from '../services/entryService.js';
 import { AppError } from '../utils/AppError.js';
 
 const SUBMIT_MESSAGES = {
@@ -17,6 +17,10 @@ export async function submitEntry(req, res) {
     entry,
     message: SUBMIT_MESSAGES[entry.status] ?? SUBMIT_MESSAGES.pending,
   });
+}
+
+export async function listPublicStories(req, res) {
+  res.json(await listPublicEntries(req.validated.query));
 }
 
 export async function showPublicEntry(req, res) {

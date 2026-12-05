@@ -147,6 +147,45 @@ describe.skipIf(!hasTestDb)('entries with a real database', () => {
     expect(res.body.entry).toMatchObject({ category: null, caption: null });
   });
 
+  it('lists ONLY approved stories on the public wall, without private data', async () => {
+    const make = (slug, status, minute, extra = {}) =>
+      prisma.entry.create({
+        data: {
+          ...validEntry,
+          contact: `${slug}@example.com`,
+          contactType: 'email',
+          consentAt: new Date(),
+          slug,
+          status,
+          createdAt: new Date(Date.UTC(2026, 11, 5, 10, minute)),
+          ...extra,
+        },
+      });
+    await make('wall-approved-old', 'approved', 1, { aiCaption: 'Old but gold', aiCategory: 'nostalgic' });
+    await make('wall-approved-new', 'approved', 5);
+    await make('wall-rejected', 'rejected', 6);
+    await make('wall-pending-review', 'pending_review', 7);
+    await make('wall-pending', 'pending', 8);
+    await make('wall-phone', 'approved', 3, { contact: '+919876543210', contactType: 'phone' });
+
+    const page1 = await request(app).get('/api/entries?pageSize=2').expect(200);
+    expect(page1.body).toMatchObject({ total: 3, page: 1, pageSize: 2, hasMore: true });
+    expect(page1.body.entries.map((e) => e.slug)).toEqual(['wall-approved-new', 'wall-phone']);
+
+    const page2 = await request(app).get('/api/entries?pageSize=2&page=2').expect(200);
+    expect(page2.body.entries.map((e) => e.slug)).toEqual(['wall-approved-old']);
+    expect(page2.body.entries[0]).toMatchObject({ caption: 'Old but gold', category: 'nostalgic', displayName: 'Ananya R.' });
+    expect(page2.body.hasMore).toBe(false);
+
+    const all = JSON.stringify([page1.body, page2.body]);
+    for (const hidden of ['wall-rejected', 'wall-pending-review', 'wall-pending', '@example.com', '+91', 'consent', 'aiReason', 'status']) {
+      expect(all).not.toContain(hidden);
+    }
+    for (const entry of [...page1.body.entries, ...page2.body.entries]) {
+      expect(Object.keys(entry).sort()).toEqual(['caption', 'category', 'city', 'createdAt', 'displayName', 'slug', 'story']);
+    }
+  });
+
   it('enforces column limits in the database too', async () => {
     const error = await prisma.entry
       .create({ data: { ...validEntry, contact: 'a@example.com', contactType: 'email', consentAt: new Date(), slug: 'too-long-story', story: 'a'.repeat(301) } })
