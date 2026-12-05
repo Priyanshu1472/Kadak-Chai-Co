@@ -75,6 +75,27 @@ describe('Admin dashboard (real API client, fake server)', () => {
     expect(await screen.findByText('No submissions found')).toBeInTheDocument();
   });
 
+  it('keeps every keystroke when typing fast in the search box', async () => {
+    // Found in the S8 browser audit: the box was bound to the URL, which the browser router
+    // updates asynchronously, so fast typing lost characters ("bhopal" became "l").
+    // jsdom's MemoryRouter updates synchronously and does NOT reproduce that race (this test
+    // also passes on the old code); the fix was verified in Chrome. This test guards the
+    // intended behaviour: the full text stays in the box and only one search request is made.
+    const api = installFakeAdminApi({ loggedIn: true, submissions: seedSubmissions() });
+    const user = userEvent.setup({ delay: null }); // no pause between keystrokes
+    render(
+      <MemoryRouter initialEntries={['/admin']}>
+        <App />
+      </MemoryRouter>
+    );
+    await screen.findByRole('table');
+
+    await user.type(screen.getByRole('searchbox'), 'mumbai');
+    expect(screen.getByRole('searchbox')).toHaveValue('mumbai');
+    await waitFor(() => expect(tableRows()).toHaveLength(1));
+    expect(api.state.calls.filter((c) => c.path === '/api/admin/submissions' && c.query.q).map((c) => c.query.q)).toEqual(['mumbai']);
+  });
+
   it('pages through long lists', async () => {
     const many = Array.from({ length: 30 }, (_, i) => makeSubmission({ id: `user-city-${String(i).padStart(6, '0')}`, fullName: `User ${i}` }));
     installFakeAdminApi({ loggedIn: true, submissions: many });

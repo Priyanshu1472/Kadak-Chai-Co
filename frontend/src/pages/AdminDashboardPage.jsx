@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import StatCard from '../components/admin/StatCard.jsx';
 import SubmissionFilters from '../components/admin/SubmissionFilters.jsx';
@@ -25,7 +25,13 @@ export default function AdminDashboardPage() {
   const status = searchParams.get('status') ?? 'all';
   const search = searchParams.get('q') ?? '';
   const page = Math.max(1, Number(searchParams.get('page')) || 1);
-  const debouncedSearch = useDebouncedValue(search, 300);
+
+  // The search box keeps its own text, and only the debounced value goes into the URL.
+  // (Binding the box directly to the URL lost keystrokes when typing fast, because
+  // URL updates are applied asynchronously.)
+  const [searchInput, setSearchInput] = useState(search);
+  const debouncedSearchInput = useDebouncedValue(searchInput, 300);
+  const lastUrlSearch = useRef(search);
 
   function updateParam(key, value, defaultValue) {
     const next = new URLSearchParams(searchParams);
@@ -34,6 +40,21 @@ export default function AdminDashboardPage() {
     if (key !== 'page') next.delete('page'); // new filter -> back to page 1
     setSearchParams(next, { replace: true });
   }
+
+  // Typing stopped: put the search into the URL (and go back to page 1).
+  useEffect(() => {
+    if (debouncedSearchInput === lastUrlSearch.current) return;
+    lastUrlSearch.current = debouncedSearchInput;
+    updateParam('q', debouncedSearchInput, '');
+    // updateParam is left out on purpose: only a new debounced value should update the URL.
+  }, [debouncedSearchInput]);
+
+  // The URL changed from outside (e.g. Back from a detail page): show that search in the box.
+  useEffect(() => {
+    if (search === lastUrlSearch.current) return;
+    lastUrlSearch.current = search;
+    setSearchInput(search);
+  }, [search]);
 
   // Statistics (counts for the cards and filter tabs).
   useEffect(() => {
@@ -51,7 +72,7 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     let ignore = false;
     setLoading(true);
-    getSubmissions({ status, search: debouncedSearch, page })
+    getSubmissions({ status, search, page })
       .then((data) => {
         if (ignore) return;
         setResult(data);
@@ -62,7 +83,7 @@ export default function AdminDashboardPage() {
     return () => {
       ignore = true;
     };
-  }, [status, debouncedSearch, page]);
+  }, [status, search, page]);
 
   const counts = stats ?? EMPTY_STATS;
   const cards = [
@@ -96,8 +117,8 @@ export default function AdminDashboardPage() {
         <div className="space-y-4 border-b border-brew-900/10 p-4 sm:p-5">
           <h2 id="submissions-title" className="text-lg font-semibold">Submissions</h2>
           <SubmissionFilters
-            search={search}
-            onSearchChange={(value) => updateParam('q', value, '')}
+            search={searchInput}
+            onSearchChange={setSearchInput}
             status={status}
             onStatusChange={(value) => updateParam('status', value, 'all')}
             counts={counts}
