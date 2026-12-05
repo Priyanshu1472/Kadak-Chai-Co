@@ -1,2 +1,1 @@
-# Prisma generated client (rebuild with: npm run prisma:generate)
-src/generated/
+# Local secrets live in .env (ignored by the root .gitignore).

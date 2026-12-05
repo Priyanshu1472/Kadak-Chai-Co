@@ -1,14 +1,75 @@
 // Prisma schema for Kadak Chai Co. – #MyChaiBreak
 // Docs: https://pris.ly/d/prisma-schema
 //
-// No models yet: data models are added in the next phase, after the
-// campaign requirements are confirmed.
+// Generator: "prisma-client-js" outputs plain JavaScript into node_modules.
+// (Prisma 7's newer "prisma-client" generator emits TypeScript source, which
+// this JavaScript-only project cannot import directly.)
+// Run `npm run prisma:generate` after changing this file. `npm install`
+// also runs it through the postinstall script.
 
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+// Moderation status set by an admin. Values match the frontend constants.
+enum EntryStatus {
+  pending
+  approved
+  rejected
+}
+
+// How the participant can be contacted.
+enum ContactType {
+  email
+  phone
+}
+
+// State of the AI moderation step (Groq in a later phase; mock for now).
+enum AiStatus {
+  pending
+  completed
+  failed
+}
+
+// What the AI suggests. A person always makes the final decision.
+enum AiDecision {
+  approve
+  reject
+  review
+}
+
+model Entry {
+  id          String      @id @default(uuid()) @db.Uuid
+  // Public, URL-safe identifier, e.g. "ananya-pune-k3x9q2". Never contains contact details.
+  slug        String      @unique @db.VarChar(80)
+
+  fullName    String      @map("full_name") @db.VarChar(60)
+  city        String      @db.VarChar(50)
+  // Private: never returned by public endpoints.
+  contact     String      @db.VarChar(254)
+  contactType ContactType @map("contact_type")
+
+  story       String      @db.VarChar(300)
+  consent     Boolean
+  consentAt   DateTime    @map("consent_at")
+
+  status      EntryStatus @default(pending)
+
+  // AI moderation placeholders (filled in by the AI phase)
+  aiStatus     AiStatus    @default(pending) @map("ai_status")
+  aiDecision   AiDecision? @map("ai_decision")
+  aiScore      Int?        @map("ai_score") @db.SmallInt
+  aiReason     String?     @map("ai_reason") @db.VarChar(500)
+  aiModel      String?     @map("ai_model") @db.VarChar(100)
+  aiReviewedAt DateTime?   @map("ai_reviewed_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status, createdAt])
+  @@map("entries")
 }
