@@ -21,6 +21,11 @@ export default defineConfig({
       // Tests NEVER call the real Groq API: mock moderator, and the real key from .env is blanked.
       MOCK_AI: 'true',
       GROQ_API_KEY: '',
+      // Fake admin settings, used ONLY by the automated tests (not real credentials).
+      ADMIN_USERNAME: 'test-admin',
+      ADMIN_PASSWORD: 'test-password-for-vitest',
+      SESSION_SECRET: 'test-session-secret-for-vitest-only-0123456789',
+      COOKIE_SECURE: 'true',
     },
   },
 });
