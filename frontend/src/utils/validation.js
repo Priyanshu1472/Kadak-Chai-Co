@@ -2,15 +2,18 @@
 // The story rules are SHARED with the backend (shared/validation/entrySchema.js),
 // so both apps accept and reject exactly the same input. The backend still
 // validates every request: frontend checks are only for a good user experience.
-import { z } from 'zod';
+import { z, email, literal, NEVER, object, string } from 'zod';
 import { createEntrySchema, normaliseContact } from '../../../shared/validation/entrySchema.js';
 
+// Only the Zod builders the shared schema needs (keeps the bundle small, see the shared file).
+const zod = { email, literal, NEVER, object, string };
+
 export function isEmailOrPhone(value) {
-  return normaliseContact(z, value) !== null;
+  return normaliseContact(zod, value) !== null;
 }
 
 // Output also contains the normalised contact and contactType (not sent by storyService).
-export const storySchema = createEntrySchema(z);
+export const storySchema = createEntrySchema(zod);
 
 // Admin login. The server decides whether the credentials are correct.
 export const loginSchema = z.object({

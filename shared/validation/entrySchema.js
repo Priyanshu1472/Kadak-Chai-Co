@@ -5,7 +5,11 @@
 // - backend/src/validators/entryValidator.js  (authoritative check on every request)
 //
 // This file has no imports, so it works in Vite and Node without its own
-// node_modules: each app passes in its own `z` from "zod" (both use Zod 4).
+// node_modules: each app passes in Zod (both use Zod 4). Only these builders
+// are used: { object, string, email, literal, NEVER }.
+// The frontend passes ONLY these (named imports) so Vite can tree-shake the
+// rest of Zod; passing the whole `z` namespace added ~300 kB of Zod locales
+// to the browser bundle.
 
 export const STORY_MIN_LENGTH = 20;
 export const STORY_MAX_LENGTH = 300;
