@@ -74,6 +74,9 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 - **Fix:** `text-2xl lg:text-4xl` on the footer hashtag. The detail grid switches to 3 columns only at `xl`, with `min-w-0` on its children. Re-check: 49/49 route/width combinations without overflow.
 - **Lesson:** Passing tests and builds don't prove a layout works. Measure at real breakpoints, especially exactly at `md` / `lg`.
 
+### Mistake 4 (S2, minor): Deleted a folder placeholder that was still documented
+- The AI removed `frontend/src/hooks/.gitkeep` while cleaning placeholders, so the empty `hooks/` folder disappeared from git even though README lists it. Caught while reviewing the first commit's file list and restored in the docs commit.
+
 ### Mistake 5 (S3): Shell quoting broke a code comment
 - **What happened:** The AI edited `Hero.jsx` through a `node -e` script inside bash. A comment containing backticks was treated by bash as command substitution (`group: No such file or directory`), and the word was silently removed from the comment.
 - **How it was caught:** The bash error in the tool output, then inspecting the written line. The build had still passed, so a passing build alone would not have caught it.
@@ -83,9 +86,6 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 - **What happened:** With the new cup, the floating story card (positioned for the old design) covered half the saucer and the garnish at 375 px.
 - **How it was caught:** Screenshot review of the 375 px and 768 px iframes.
 - **Fix:** On phones the card sits lower and narrower; tablet and desktop are unchanged.
-
-### Mistake 4 (S2, minor): Deleted a folder placeholder that was still documented
-- The AI removed `frontend/src/hooks/.gitkeep` while cleaning placeholders, so the empty `hooks/` folder disappeared from git even though README lists it. Caught while reviewing the first commit's file list and restored in the docs commit.
 
 ### Avoided problem (not counted as a mistake)
 - Before running `prisma init` in the repo, the AI ran it in a temporary folder first. It produced a TypeScript config and extra agent-skill folders, so the AI wrote `prisma.config.js` by hand instead.
