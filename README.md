@@ -203,7 +203,7 @@ Kadak Chai Co/
 │   │   ├── utils/                      # AppError, slug, cookies
 │   │   ├── app.js                      # createApp() (no listen)
 │   │   └── server.js                   # starts the HTTP server
-│   ├── tests/                          # 112 tests (unit, mocked-DB API, real-DB integration)
+│   ├── tests/                          # 117 tests (unit, mocked-DB API, real-DB integration, .env.example check)
 │   ├── prisma.config.js
 │   ├── vitest.config.js
 │   └── .env.example
@@ -216,7 +216,7 @@ Kadak Chai Co/
 │   │   ├── utils/                      # constants, validation (Zod, uses shared/), format
 │   │   ├── hooks/                      # useDebouncedValue
 │   │   ├── App.jsx  main.jsx  index.css
-│   ├── tests/                          # 91 tests (+ fakeAdminApi.js, fakeStoriesApi.js helpers)
+│   ├── tests/                          # 92 tests (+ fakeAdminApi.js, fakeStoriesApi.js helpers)
 │   ├── index.html
 │   ├── vite.config.js
 │   └── .env.example
@@ -307,6 +307,7 @@ Real values go in `.env` files. These are git-ignored and must never be committe
 | `DATABASE_URL` | **yes** | `postgresql://kadak_app:your_password@localhost:5432/kadak_chai?schema=public` | Local PostgreSQL connection (URL-encode special characters in the password) |
 | `TEST_DATABASE_URL` | for DB tests | `postgresql://kadak_app:your_password@localhost:5432/kadak_chai_test?schema=public` | Separate test database. Its name must contain `test` and it must differ from `DATABASE_URL`. Empty means DB tests are skipped. |
 | `SUBMISSION_RATE_LIMIT` | no (default `10`) | `10` | Max submissions per IP per 15 minutes |
+| `TRUST_PROXY` | no (default `0`) | `1` | Number of reverse proxies in front of the API. Keep `0` locally; set it (usually `1`) in production behind a proxy, otherwise all visitors share the proxy's IP and therefore one rate limit. |
 | `MOCK_AI` | no (default `false`) | `true` | `true` = local mock moderator, no key needed |
 | `GROQ_API_KEY` | **yes, unless `MOCK_AI=true`** | *(secret)* | Groq API key, server-side only. Never commit it. |
 | `GROQ_MODEL` | no (default `openai/gpt-oss-20b`) | `openai/gpt-oss-20b` | Groq model ID |
@@ -329,8 +330,8 @@ Real values go in `.env` files. These are git-ignored and must never be committe
 
 | App | Tests | What is covered |
 |-----|-------|-----------------|
-| backend | 112 (10 files) | Validation and normalisation; **shared validation** (same schema, limits, messages and slug pattern as the frontend); **public story wall** (only `status: approved` and public columns are queried, paging, invalid paging values, extra query parameters cannot widen the filter; real DB: rejected/pending/pending_review never listed, no contact or consent data); slug generation; API with mocked DB (201, 400, 409, 413, 429, 503, 500 without leaks, slug retry, invalid JSON); **AI moderation** with faked Groq responses (approved, rejected, invalid answers, HTTP errors, network error, timeouts, mock mode, no secrets in logs); **admin auth** (cookie flags, hashed token storage, same 401 for wrong user/password, login rate limit, CSRF Origin/JSON checks, 503 when unconfigured, 401 on every protected route without or with an expired/tampered session); **real PostgreSQL integration** (persistence, unique slug, approved-only public access, `pending_review` on Groq failure, session lifecycle, stats, filters, search, pagination, admin details, approve/reject only awaiting-review stories, public visibility after decisions) |
-| frontend | 91 (10 files) | Validation (incl. **same results as the shared backend schema**), form states, **success screen for every status** (approved/rejected/pending_review/pending/missing/unexpected — never claims approval), **story wall** (loading, stories with caption/category/name/city, links, load more, empty, error + retry, load-more failure, malformed items), **public story page** (found, no caption, not found, invalid link, error + retry), routing, ChaiCup, story service, and the **admin UI against a fake `/api/admin`**: login (incl. wrong credentials), logout, redirects when signed out or expired, no browser storage, stats, status filters, debounced search, pagination, detail view with AI fields, approve/reject |
+| backend | 117 (11 files) | **`.env.example` starts as-is** (admin disabled) and placeholders are still refused; `TRUST_PROXY` (off by default; with it, visitors behind one proxy get separate rate limits); validation and normalisation; **shared validation** (same schema, limits, messages and slug pattern as the frontend); **public story wall** (only `status: approved` and public columns are queried, paging, invalid paging values, extra query parameters cannot widen the filter; real DB: rejected/pending/pending_review never listed, no contact or consent data); slug generation; API with mocked DB (201, 400, 409, 413, 429, 503, 500 without leaks, slug retry, invalid JSON); **AI moderation** with faked Groq responses (approved, rejected, invalid answers, HTTP errors, network error, timeouts, mock mode, no secrets in logs); **admin auth** (cookie flags, hashed token storage, same 401 for wrong user/password, login rate limit, CSRF Origin/JSON checks, 503 when unconfigured, 401 on every protected route without or with an expired/tampered session); **real PostgreSQL integration** (persistence, unique slug, approved-only public access, `pending_review` on Groq failure, session lifecycle, stats, filters, search, pagination, admin details, approve/reject only awaiting-review stories, public visibility after decisions) |
+| frontend | 92 (10 files) | Validation (incl. **same results as the shared backend schema**), form states, **success screen for every status** (approved/rejected/pending_review/pending/missing/unexpected — never claims approval), **story wall** (loading, stories with caption/category/name/city, links, load more, empty, error + retry, load-more failure, malformed items), **public story page** (found, no caption, not found, invalid link, error + retry), routing, ChaiCup, story service, and the **admin UI against a fake `/api/admin`**: login (incl. wrong credentials), logout, redirects when signed out or expired, no browser storage, stats, status filters, debounced search, pagination, detail view with AI fields, approve/reject |
 
 Tests never call the real Groq API: `vitest.config.js` forces `MOCK_AI=true` and blanks `GROQ_API_KEY`, and Groq tests use a fake `fetch`. DB integration tests run against `kadak_chai_test`, which is migrated automatically before tests and wiped between tests. They are skipped when `TEST_DATABASE_URL` is empty, and refuse to run if it points to the dev database.
 
@@ -379,9 +380,21 @@ Tests never call the real Groq API: `vitest.config.js` forces `MOCK_AI=true` and
 
 ---
 
+## Production Notes (not deployed)
+
+The project has not been deployed. Before deploying:
+- Set `NODE_ENV=production`. The backend then refuses to start without the three admin settings.
+- Use new, randomly generated `ADMIN_PASSWORD` and `SESSION_SECRET` values on the server (see "3. Admin login"). Keep `COOKIE_SECURE=true` and serve over HTTPS.
+- **Serve the frontend and `/api` from the same origin** (e.g. a reverse proxy that forwards `/api` to the backend). The admin session cookie is `SameSite=Strict` with `Path=/api/admin`, and the frontend sends it with `credentials: 'same-origin'`. With the API on a different origin, admin login would not work.
+- Set `CLIENT_URL` to the public site origin (CORS and the admin Origin check use it), and `TRUST_PROXY` to the number of proxies.
+- Run `npm run prisma:deploy` against the production database, and use a strong database password.
+- `frontend/dist` (from `npm run build`) is a static site. The host must send all non-file routes (e.g. `/stories/…`, `/admin`) to `index.html`.
+
+---
+
 ## Unfinished Work / Known Issues
 
-- Admin login needs `ADMIN_USERNAME`, `ADMIN_PASSWORD` and `SESSION_SECRET` in `backend/.env` (the developer has now set them; they are not in Git).
+- Admin login needs `ADMIN_USERNAME`, `ADMIN_PASSWORD` and `SESSION_SECRET` in `backend/.env` (the developer has set them; they are not in Git). `backend/.env.example` leaves them empty, so a fresh copy starts with admin login disabled.
 - **Single admin account**, no roles, no password change in the UI, and no audit log beyond `reviewedBy`/`reviewedAt`.
 - **Admins can't override AI decisions** (only stories awaiting review can be changed). A wrongly approved story must currently be changed in the database.
 - The admin password is stored in plain text in `.env` (only on the server). The login rate limit, like the submission limit, is in memory.
@@ -396,9 +409,10 @@ Tests never call the real Groq API: `vitest.config.js` forces `MOCK_AI=true` and
 - **Local database security:** the developer's PostgreSQL role password is very short, and the Scoop data folder (not the one currently running) uses `trust` local auth. Fine for local development only.
 - **`npm audit` reports 3 high-severity advisories in the backend**, all from `effect` via the **dev-only** Prisma CLI (`prisma` → `@prisma/config` → `effect`). The only automatic fix downgrades Prisma to 6.12.0 (breaking), so it was not applied. The new runtime packages added no advisories. The frontend audit is clean.
 - No linting/formatting (ESLint/Prettier) configured yet.
+- In the admin dashboard, clicking two status tabs within a few milliseconds (much faster than a person clicks) can keep the first one, because both URL updates start from the same state. Normal clicking works.
 - Production JS bundle is ~409 kB (125 kB gzip); no route-level code splitting yet.
 - Favicon is SVG only (no `.ico`/PNG or `apple-touch-icon`).
-- `ai-logs/S7-claude-code.md` must be exported by the developer (see `ai-logs/README.md`).
+- `ai-logs/S8-claude-code.md` must be exported by the developer (see `ai-logs/README.md`).
 
 ---
 
@@ -413,5 +427,6 @@ Tests never call the real Groq API: `vitest.config.js` forces `MOCK_AI=true` and
 | 2026-12-05 | AI moderation (Groq) | 18:29 – ~18:41 (AI session S5) | ~0.20 | Timestamps from the Claude Code session, migration name and git commits |
 | 2026-12-05 | Admin authentication + dashboard | 18:55 – ~19:09 (AI session S6) | ~0.23 | Timestamps from the Claude Code session, migration name and git commits |
 | 2026-12-05 | Status-aware success screen, live story wall, shared validation | 19:30 – ~19:45 (AI session S7) | ~0.25 | Timestamps from the Claude Code session and git commits |
+| 2026-12-05 | Final quality and submission-readiness audit | 23:18 – ~23:30 (AI session S8) | ~0.2 | Timestamps from the Claude Code session and git commits |
 
-**Total so far:** ~1.75 h (AI-assisted sessions only). *The developer should add time spent outside the AI sessions, e.g. reviewing and testing. Only measured time is recorded here.*
+**Total so far:** ~1.95 h (AI-assisted sessions only). *The developer should add time spent outside the AI sessions, e.g. reviewing and testing. Only measured time is recorded here.*

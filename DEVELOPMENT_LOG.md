@@ -535,3 +535,59 @@ Note: Chrome autofilled saved values into the login fields. These were not read 
 | `npm audit` | backend: the 3 known `effect` advisories (Prisma CLI chain, unchanged); frontend: 0 |
 | Secret scan (`git grep`) | only documented placeholders; no Groq key, DB password or personal email |
 
+## 2026-12-05: Session S8: Final quality and submission-readiness audit
+
+**Tool:** Claude Code (CLI), model Claude Opus 5.5 (`claude-opus-5-5`), plus the Claude in Chrome extension for the end-to-end check.
+**Time:** 23:18 – ~23:30 IST
+**Goal:** Audit before submission: admin config, all tests and builds, full user journey in the browser (real Groq), security and privacy, docs vs implementation, AI log completeness, Git history. Fix only genuine issues. No deployment, no push.
+
+### 0. Log from S7
+- The developer ran `/export ai-logs/S7-claude-code.md`. The first 691,171 bytes were byte-identical to S1..S6 (`cmp`) and were removed (148,012 bytes left).
+- Privacy scan: no Groq key, DB password, email address or admin value; the only name match is the `candidate` field. The S7 conversation had displayed the real-looking `.env.example` values in a tool result, but the export collapsed that output, so the values are **not** in the file. Commit `9fac29d`.
+
+### 1. Admin configuration (no values printed)
+- Loaded `src/config/env.js` in a separate Node process and printed only names and checks. Validation passed and `ADMIN_ENABLED: true`; `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `SESSION_SECRET`, `GROQ_API_KEY`, `DATABASE_URL` and `TEST_DATABASE_URL` are set, and `.env` is git-ignored. Nothing is missing.
+- Observations for the developer: `SESSION_SECRET` is long but hand-typed (18 distinct characters), and `ADMIN_PASSWORD` is shorter than 16 characters. Both values were shown in the S7 conversation. **Recommendation:** replace both with generated values.
+
+### 2. Tests and builds (before fixes)
+- Backend 112/112, frontend 91/91, build OK (JS 409.17 kB), `prisma validate` OK, `prisma migrate status`: 3 migrations, dev database up to date.
+
+### 3. Issues found and fixed
+- **Fresh setup failed to start** (commit `922b942`). `backend/.env.example` set `ADMIN_USERNAME=admin` with placeholder passwords. `env.js` correctly refuses those, so following the README (`cp .env.example .env`, `npm run dev`) stopped the backend. Reproduced with `DOTENV_CONFIG_PATH=.env.example`. The admin values are now empty (admin login disabled, as documented). New `tests/envExample.test.js` starts Node with the example file. All 3 tests fail against the old file.
+- **Admin search lost keystrokes** (commit `f4c59e9`, a bug from S6). In Chrome, typing "bhopal" left "l": the box was bound to the URL, which the router updates asynchronously. The box now keeps its own text and writes the debounced value to the URL. Verified in Chrome. The new frontend test also passes on the old code (jsdom doesn't reproduce the race); this is stated in the test.
+- **No `trust proxy` setting** (commit `88da456`). Behind a reverse proxy, every visitor would have the proxy's IP and share one rate limit. Added opt-in `TRUST_PROXY` (default 0, unchanged locally). The test shows separate limits per visitor with `TRUST_PROXY=1` and fails without the setting.
+- **Docs:** README production notes (same-origin requirement for the admin cookie, HTTPS, `CLIENT_URL`, `TRUST_PROXY`, SPA fallback, new secrets); updated test counts, env table, known issues and hours; AI_USAGE now points to the exported logs.
+
+### 4. API and security checks (temporary backend, test DB)
+- `curl`: health 200; invalid paging 400; pending_review and legacy pending stories 404 publicly; malformed slug 400; unknown route 404 JSON; invalid JSON 400 `INVALID_JSON`; 20 kB body 413; client-sent `status` ignored (validated as normal); admin endpoints without a session 401; wrong password 401 `INVALID_CREDENTIALS`; foreign Origin 403.
+- Headers: helmet CSP, HSTS, `nosniff`; CORS only for `CLIENT_URL`.
+- Public list: keys `caption, category, city, createdAt, displayName, slug, story`, no contact, consent or status.
+- Git history (all 44 commits): no Groq key, email address, admin value or DB password. The only DB URLs are placeholders. Tracked env files: only the two `.env.example` files.
+
+### 5. End-to-end journey in Chrome (real Groq, test DB)
+- **Setup:** temporary backend on :5057 against `kadak_chai_test` with the developer's Groq key from `.env` (never printed) and throwaway admin credentials. Temporary Vite on :5174. Both were started with `node` directly (not `npx`), so stopping them left no orphan process this time. Seeded 2 approved, 2 pending_review, 1 legacy pending.
+- **Submission:** an empty submit showed all 5 messages and focused the first field.
+  - A genuine story was **approved by Groq**, with the caption "Grandma's ginger chai, a warm family tradition." and "Nostalgic". "View your story" opened its page.
+  - A spam story with a link was **rejected by Groq** and showed the polite message with no link.
+- **Wall:** 3 stories (2 seeded + the approved one) with display names only. The rejected, pending_review and pending stories were not visible.
+- **Admin:**
+  - `/admin` redirected to login. A wrong password showed "Invalid username or password." and cleared the field.
+  - **Mistake 22 (autofill)** happened here, see AI_USAGE. Login then used `fetch` with the throwaway credentials. The cookie was not readable by JavaScript, and the app stored nothing in web storage (the 4 localStorage keys belonged to another project previously served on :5174).
+  - Dashboard: 7 total, 2 pending review, 3 approved, 1 rejected. The Pending review, Rejected and All filters and the search worked (after the search fix).
+  - Approving a pending_review story recorded "e2e-admin · 5 Dec 2026" and made it public, without private fields. Rejecting the other kept it at 404, and changing it again returned `409 ALREADY_DECIDED`. Stats became 4 approved, 2 rejected, 0 pending review.
+  - Logout returned to sign-in. `/api/admin/stats` then answered 401 and `/admin` redirected to login.
+- **Wall afterwards:** Neha J., Sara K. (approved manually), Vikram R., Anita S. No console errors.
+- **Cleanup:** tab closed, servers stopped (ports 5057/5174 free), test DB emptied (7 entries), scratchpad seed scripts and throwaway credentials deleted. The developer's servers (:5000, :5173) and dev database were not touched.
+- Not run with real Groq: a Groq failure that produces `pending_review`. It is covered by unit tests, the S7 browser check (stubbed Groq outage) and the seeded entries.
+
+### 6. Final results
+| Check | Result |
+|-------|--------|
+| Backend `npm test` | **11 files, 117 tests passed** (real-DB tests included) |
+| Frontend `npm test` | **10 files, 92 tests passed** |
+| Frontend `npm run build` | OK, JS 409.33 kB (124.75 kB gzip) |
+| Dependencies | none added |
+| `npm audit` | backend: the 3 known `effect` advisories (Prisma CLI chain, unchanged); frontend: 0 |
+| Secret scan (`git log -p`, all commits) | no secrets; DB URLs are placeholders only |
+| Git | branch `main`; `origin/main` is at `9601ba5`; S8 commits are local only (not pushed) |
+

@@ -1,7 +1,7 @@
 {
   "candidate": "Priyanshu Arora",
   "project": "Kadak Chai Co. – #MyChaiBreak AI Campaign Platform",
-  "total_hours": 1.75,
+  "total_hours": 1.95,
   "sessions": [
     {
       "id": "S1",
@@ -499,7 +499,8 @@
         "0807584 fix(frontend): keep Zod tree-shakable when using the shared schema",
         "75fb138 feat(frontend): show the real moderation result after submitting",
         "63234e7 feat(frontend): connect the story wall to approved stories in PostgreSQL",
-        "07de424 fix(frontend): bring the submission result into view"
+        "07de424 fix(frontend): bring the submission result into view",
+        "9601ba5 docs: record S7 success screen, story wall and shared validation session"
       ],
       "files": [
         "shared/package.json",
@@ -576,6 +577,68 @@
       ],
       "written_by_hand": [
         "Developer exported ai-logs/S6-claude-code.md and set admin values in backend/.env"
+      ]
+    },
+    {
+      "id": "S8",
+      "date": "2026-12-05",
+      "tool": "Claude Code (CLI) + Claude in Chrome extension",
+      "model": "claude-opus-5-5",
+      "start_time": "23:18 +05:30",
+      "end_time": "23:30 +05:30",
+      "hours": 0.2,
+      "goal": "Final quality and submission-readiness audit: admin config check without printing secrets, all tests and builds, full user journey in Chrome with real Groq, security/privacy/production review, docs vs implementation, AI log completeness, Git history secret scan. Fix only genuine issues. Also trimmed the S7 log export.",
+      "log_file": "ai-logs/S8-claude-code.md",
+      "commits": [
+        "9fac29d docs(ai-logs): add trimmed S7 conversation export",
+        "922b942 fix(backend): let a fresh copy of .env.example start",
+        "f4c59e9 fix(frontend): admin search lost keystrokes when typing fast",
+        "88da456 feat(backend): optional TRUST_PROXY for deployments behind a reverse proxy"
+      ],
+      "files": [
+        "ai-logs/S7-claude-code.md",
+        "ai-logs/README.md",
+        "backend/.env.example",
+        "backend/tests/envExample.test.js",
+        "frontend/src/pages/AdminDashboardPage.jsx",
+        "frontend/tests/AdminDashboard.test.jsx",
+        "backend/src/config/env.js",
+        "backend/src/app.js",
+        "backend/tests/health.test.js",
+        "README.md",
+        "DEVELOPMENT_LOG.md",
+        "AI_USAGE.md",
+        "AI_SESSIONS.json"
+      ],
+      "kept": [
+        "All completed features and designs unchanged",
+        "env.js placeholder and all-or-none admin checks (the example file was fixed instead)",
+        "URL remains the source of truth for dashboard filters"
+      ],
+      "changed": [
+        ".env.example admin values left empty",
+        "Admin search box keeps local text; debounced value written to the URL",
+        "Opt-in TRUST_PROXY",
+        "README production notes"
+      ],
+      "rejected": [
+        "Chasing a millisecond double-click race between dashboard tabs (not a realistic user action; documented)",
+        "Testing Groq failure with the real API (covered by unit tests and the S7 stubbed check)"
+      ],
+      "mistakes_caught": [
+        {
+          "mistake": "Chrome autofill put the developer's saved login into the admin form and it was submitted to the local test backend",
+          "how_caught": "Screenshot after submit showed the saved email in the username field; the password field length did not match the test password",
+          "fix": "Stopped using the form; signed in via fetch with throwaway credentials only. Nothing stored or logged; only localhost:5057 received it."
+        },
+        {
+          "mistake": "Regression test for the search fix does not reproduce the bug in jsdom",
+          "how_caught": "Ran the test against the old code: it passed",
+          "fix": "Kept as behaviour test with an explicit comment; fix verified in Chrome"
+        }
+      ],
+      "written_by_hand": [
+        "Developer exported ai-logs/S7-claude-code.md"
       ]
     }
   ]

@@ -41,7 +41,7 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 >
 > Rules: reusable components, JavaScript only, mock data where APIs are missing, no backend work … Final verification: run dev server, tests and build, fix errors, verify responsiveness and navigation …
 
-*(Shortened here. The full text will be in `ai-logs/S2-claude-code.md`.)*
+*(Shortened here. The full text is in `ai-logs/S2-claude-code.md`.)*
 
 ### Prompt 3 (S3): Favicon and realistic chai cup
 > Continue improving the existing Kadak Chai Co. – #MyChaiBreak frontend. Do not rebuild the application or disturb existing working features.
@@ -50,7 +50,7 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 > 2. Improve the Tea Cup Section: … redesign it to look like a realistic cup of hot Indian chai … animated steam rising naturally in smooth, flowing waves … warm lighting, subtle shadows and depth … respect reduced-motion preferences. Just avoid unnecessary heavy animations.
 > 3. Verification: check the favicon, test the animation on desktop and mobile, ensure nothing breaks, run the production build …
 
-*(Shortened here. The full text will be in `ai-logs/S3-claude-code.md`.)*
+*(Shortened here. The full text is in `ai-logs/S3-claude-code.md`.)*
 
 ### Prompt 4 (S4): Backend development
 > Start Phase 3: Backend Development for Kadak Chai Co. First inspect the existing project structure … Reuse existing code and dependencies.
@@ -61,7 +61,7 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 >
 > If PostgreSQL is not running or database credentials are unavailable, stop and guide me through the setup instead of assuming it works.
 
-*(Shortened here. The full text will be in `ai-logs/S4-claude-code.md`.)*
+*(Shortened here. The full text is in `ai-logs/S4-claude-code.md`.)*
 
 ### Prompt 5 (S5): AI moderation
 > AI Moderation Integration for Kadak Chai Co. First inspect the existing backend, Prisma schema, submission flow, frontend integration, tests and documentation. Reuse existing code. Do not rebuild completed features.
@@ -70,7 +70,7 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 >
 > Important: never expose or hardcode API keys. Do not change the completed frontend design. Keep existing database records and APIs compatible. Do not implement admin authentication or dashboard integration yet. Do not introduce unnecessary dependencies.
 
-*(Shortened here. The full text will be in `ai-logs/S5-claude-code.md`.)*
+*(Shortened here. The full text is in `ai-logs/S5-claude-code.md`.)*
 
 ### Prompt 6 (S6): Admin authentication and dashboard
 > Admin Authentication and Dashboard Integration for Kadak Chai Co. First inspect the existing admin UI, backend APIs, Prisma schema, AI moderation flow and tests. Reuse completed work.
@@ -79,7 +79,7 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 >
 > Important: do not change the existing frontend design unnecessarily. Never hardcode credentials or expose secrets. Preserve existing submissions and AI moderation functionality. Do not add unnecessary dependencies. … Do not start another phase.
 
-*(Shortened here. The full text will be in `ai-logs/S6-claude-code.md`.)*
+*(Shortened here. The full text is in `ai-logs/S6-claude-code.md`.)*
 
 ### Prompt 7 (S7): Success screen, live story wall, shared validation
 > Implement the next phase of Kadak Chai Co. based on the current completed codebase. First inspect the existing frontend, backend, APIs, Prisma schema, AI moderation flow, admin implementation and tests. Reuse existing functionality. Do not rebuild completed features.
@@ -88,7 +88,12 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 >
 > Important: do not change the technology stack … do not change the existing visual design … no mock data in production flows … browser-based end-to-end testing using actual PostgreSQL data … meaningful Git commits, do not push … stop and wait for approval.
 
-*(Shortened here. The full text will be in `ai-logs/S7-claude-code.md`. The prompt mentions a design screenshot; none was visible to the AI.)*
+*(Shortened here. The full text is in `ai-logs/S7-claude-code.md`. The prompt mentions a design screenshot; none was visible to the AI.)*
+
+### Prompt 8 (S8): Final quality and submission-readiness audit
+> Perform the final quality and submission-readiness audit of Kadak Chai Co. … Verify admin configuration in backend/.env without printing or exposing any secrets … Run complete backend and frontend tests and production builds. Test the complete user journey … Check security, environment variables, API error handling, private data exposure and production configuration. Fix only genuine issues found … Verify README.md, DEVELOPMENT_LOG.md, AI_USAGE.md and AI_SESSIONS.json … Identify missing AI conversation exports … Never fabricate AI logs, mistakes, commits or working hours. Check Git status, commit history and ensure no secrets or local database credentials are tracked. Do not deploy or push to GitHub. … Stop and wait for my approval.
+
+*(Shortened here. The full text will be in `ai-logs/S8-claude-code.md`.)*
 
 *More prompts will be added as later sessions happen (target: 3–5 important prompts in total).*
 
@@ -191,6 +196,13 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 - A story-page test rendered two pages and used `findAllByRole`, which resolved as soon as the first heading appeared, so its count was wrong. Split into separate tests.
 - A Node patch script failed because `git checkout` had rewritten the file with CRLF line endings; nothing was changed by the failed step, and the edit was redone with the Edit tool.
 
+### Mistake 22 (S8): Chrome autofill sent the developer's saved login to the local test server
+- In the admin E2E check, the AI typed into the login form by clicking the fields. Chrome autofilled the developer's saved email into the username field and replaced the typed test password with the developer's saved password, and that attempt was submitted. It went only to the temporary backend on `localhost:5057` (this machine), was rejected, and nothing was stored or logged (the backend doesn't log request bodies; no session was created).
+- The same autofill had happened in S6, where it was caught before submitting. **Lesson not applied:** the fields should have been set by script and checked before every submit. After this, the AI no longer used that form: it signed in with a `fetch` call to the same endpoint using the throwaway test credentials only.
+
+### Mistake 23 (S8): A regression test that does not reproduce the bug
+- The new test for the admin search fix (fast typing) also passes on the old code: jsdom's `MemoryRouter` updates the URL synchronously, so the race only happens in a real browser. This was found by running the test against the old code. It was kept as a behaviour test, with a comment saying so, and the fix was verified in Chrome.
+
 ## Work Written or Rewritten Manually
 
 | Session | What | By |
@@ -202,5 +214,6 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 | S5 | *(none)* The Groq API key was created by the developer and was already in `backend/.env` when the AI first checked; the AI only checked that it exists and starts with `gsk_`, never its value. All code, tests and docs were generated by Claude Code. The developer ran `/export` for the S3 log. | Developer |
 | S6 | *(none)* The developer ran `/export` for the S4 and S5 logs. The admin credentials are **not set yet**: the developer must choose `ADMIN_USERNAME`, `ADMIN_PASSWORD` and `SESSION_SECRET` and add them to `backend/.env`. All code, tests and docs were generated by Claude Code. | Developer |
 | S7 | *(none)* The developer ran `/export` for the S6 log and has now set the admin values in `backend/.env`. Uncommitted real-looking values found in `backend/.env.example` were reset to placeholders by the AI (they were already in `.env`). All code, tests and docs were generated by Claude Code. | Developer |
+| S8 | *(none)* The developer ran `/export` for the S7 log. All fixes, tests and docs were generated by Claude Code. | Developer |
 
 *The developer should list here any file or section they write or rewrite themselves in later sessions.*
