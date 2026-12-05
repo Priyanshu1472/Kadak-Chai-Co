@@ -95,6 +95,11 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 
 *(Shortened here. The full text will be in `ai-logs/S8-claude-code.md`.)*
 
+### Prompt 9 (S9): Editorial Story Wall with View story and Share
+> Redesign the Stories Wall into a creative, editorial campaign gallery rather than a testimonial grid … Use the existing branding, colours and typography … category labels (Funny, Nostalgic, Wholesome) … Every card must include a View Story action opening /stories/:slug … Add a Share button on every card: use navigator.share with the individual story URL where supported; otherwise copy it to the clipboard and show "Link copied!" … Only approved stories, real API data, no fake stories … Preserve pagination, loading, empty and error states … Add or update tests for navigation and sharing … run the relevant frontend tests and production build, and report the files changed and verification results.
+
+*(Shortened here. The full text will be in the exported log of this conversation.)*
+
 *More prompts will be added as later sessions happen (target: 3–5 important prompts in total).*
 
 ---
@@ -202,6 +207,10 @@ Planned: the Groq API will be used *inside the product* (a runtime feature) in a
 
 ### Mistake 23 (S8): A regression test that does not reproduce the bug
 - The new test for the admin search fix (fast typing) also passes on the old code: jsdom's `MemoryRouter` updates the URL synchronously, so the race only happens in a real browser. This was found by running the test against the old code. It was kept as a behaviour test, with a comment saying so, and the fix was verified in Chrome.
+
+### Mistake 24 (S9): Layout gaps found only in the browser
+- The first featured-tile design left a large empty area below the story on desktop, and on mobile the story count and the "Add your chai break" button wrapped onto two lines. The tests passed, so these showed up only in the Chrome screenshots. Both were fixed before the commit.
+- The browser check had to use a throwaway stub API because the local PostgreSQL server was not accepting connections. This is recorded so the check isn't mistaken for a real-database run.
 
 ## Work Written or Rewritten Manually
 

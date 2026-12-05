@@ -591,3 +591,41 @@ Note: Chrome autofilled saved values into the login fields. These were not read 
 | Secret scan (`git log -p`, all commits) | no secrets; DB URLs are placeholders only |
 | Git | branch `main`; `origin/main` is at `9601ba5`; S8 commits are local only (not pushed) |
 
+## 2026-12-05: Session S9: Editorial Story Wall with View story and Share
+
+**Tool:** Claude Code (CLI), model Claude Opus 5.5 (`claude-opus-5-5`), plus the Claude in Chrome extension for the visual check.
+**Time:** 23:47 – ~23:56 IST
+**Goal:** Redesign the Stories Wall as an editorial campaign gallery (category-themed cards, campaign messaging, responsive), with a **View story** link and a **Share** button on every card. Reuse the existing API, slugs and `/stories/:slug` route. Keep pagination, loading, empty and error states. Approved stories only.
+
+### 1. Implementation (commit `4791d29`)
+- `utils/storyTheme.js`: one colour theme per AI category (funny: chai, nostalgic: dark brew, wholesome: white, other: cream), built only from existing theme colours.
+- `utils/share.js`: `storyUrl(slug)` builds the absolute story URL from `window.location.origin`. `shareLink()` uses `navigator.share` where available. A cancelled share does nothing. Any other share error falls back to copying (Clipboard API, then `execCommand('copy')`).
+- `components/ui/ShareButton.jsx`: shows "Link copied!" for 2.5 s, or "Couldn't copy". The screen-reader status then includes the link so it can still be copied by hand. Light and dark tones.
+- `StoryCard.jsx`: category chip, AI caption as headline (fallback "{name}'s chai break"), story as a quote, initials, display name, city and date, then **View story** and **Share**. The first card on the wall is a large featured tile ("Fresh from the kettle").
+- `FeaturedStories.jsx`: campaign header ("Real cups. Real moments."), story count, "Add your chai break" button, and a 3-column grid where the featured tile takes 2×2 (6 per page fills 3 rows). The loading, error/retry, load-more and load-more-error states and texts are unchanged. The empty state is now a branded card.
+- `StoryPage.jsx`: themed by category, "A #MyChaiBreak story" eyebrow, **Share this story**, and the browser tab title is set to the caption.
+- Only the public fields already returned by `GET /api/entries` are used. No API, backend or route change.
+
+### 2. Tests
+- `tests/storyWall.test.jsx`: 7 existing tests updated for the new heading and link names. 9 new tests cover: View story link for each card and navigation; featured tile, count and category label; native share with the absolute story URL (not the homepage) and no private data; copy fallback with "Link copied!"; a cancelled share does nothing; a refused share falls back to copying; copy failure shows "Couldn't copy" with the link in the status; Share on the story page and the tab title.
+- Mutation check: changing `storyUrl` to return the homepage makes 5 tests fail.
+
+### 3. Browser check (Chrome)
+- **Local PostgreSQL was not accepting connections** at this point (Prisma `P1017 Server has closed the connection` for both the test and dev databases, and the developer's own backend on :5000 answered 503). The service showed as running. The AI did not restart it or change anything in it, and the dev database was not touched.
+- So the **visual** check used a throwaway Node stub in the scratchpad (never committed) that served 7 stories with the same response shape as `GET /api/entries`, behind a temporary Vite on :5174. API behaviour (approved only, public fields, paging) is unchanged from S7/S8, where it was verified against the real test database.
+- Desktop (1536 px): header, featured tile, 3-column grid, all 4 category themes. Tablet (768 px): 2 columns. Mobile (390 px): 1 column. No horizontal overflow at either size.
+- Found in the browser and fixed:
+  - the featured tile had a large empty area below the story. The story is now set in a larger display font, with one large quote mark (also used on the story page).
+  - on mobile, "stories on the wall" and the "Add your chai break" button wrapped onto two lines. They now stay on one line and the row wraps instead.
+- Chrome on Windows supports `navigator.share`. With it intercepted, Share on Rahul M.'s card sent `http://localhost:5174/stories/rahul-kolkata-w1x7k2` with the caption as text. With native share disabled, the same URL was copied and the button showed "Link copied!".
+- View story opened the right story page, and the tab title was set. Load more went from 6 to 7 cards and the button disappeared. Each card had one View link and one Share button. No console errors.
+- **Cleanup:** tab closed, stub and Vite stopped (5057/5174 free), stub and seed scripts deleted. The developer's servers (:5000, :5173) were not touched.
+
+### 4. Final results
+| Check | Result |
+|-------|--------|
+| Frontend `npm test` | **10 files, 100 tests passed** |
+| Frontend `npm run build` | OK, JS 416.16 kB (126.48 kB gzip), CSS 60.73 kB |
+| Backend | not changed; tests not re-run in S9 (PostgreSQL unavailable, see above) |
+| Dependencies | none added |
+| Git | commit `4791d29` local only (not pushed) |

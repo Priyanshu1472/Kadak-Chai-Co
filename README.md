@@ -12,7 +12,7 @@ A full-stack web platform for the Kadak Chai Co. **#MyChaiBreak** campaign. Subm
 
 | Route | Page | What it does |
 |-------|------|--------------|
-| `/` | Home | Navbar, campaign hero with an animated SVG cup of chai (rising steam, hover lift, reduced-motion aware), about section, "How it works", **story wall with real approved stories** (AI caption, category, display name, city; 6 per page with "Load more"; loading, empty and error/retry states; each card links to its story page), CTA, footer |
+| `/` | Home | Navbar, campaign hero with an animated SVG cup of chai (rising steam, hover lift, reduced-motion aware), about section, "How it works", **editorial story wall with real approved stories** (category-themed cards with AI caption, category, display name, city; a featured tile; 6 per page with "Load more"; loading, empty and error/retry states; every card has **View story** and **Share**: the native share sheet where supported, otherwise copies the story link and shows "Link copied!"), CTA, footer |
 | `/submit` | Story submission | Full name, city, email-or-phone, story (max 300 chars), consent. Live character counter, Zod validation, focus on first error, loading / success / error states. **Sends the story to `POST /api/entries`**. The success screen follows the **status returned by the API**: approved (link to the public story), rejected (polite explanation), pending review (received, awaiting manual review). A missing or unexpected status is shown as "received" — the UI never assumes approval. |
 | `/stories/:slug` | Public story | One **approved** story: caption, category, story, display name, city, date. Anything else (pending, pending_review, rejected, unknown, invalid link) shows "Story not found". |
 | `/admin/login` | Admin login | Username + password, checked by the server. On success the server sets an HTTP-only session cookie. Wrong credentials show "Invalid username or password." |
@@ -213,10 +213,10 @@ Kadak Chai Co/
 │   │   ├── components/                 # ui/, layout/, home/, submission/, admin/
 │   │   ├── pages/                      # one file per route
 │   │   ├── services/                   # apiClient, storyService, adminService (all real API)
-│   │   ├── utils/                      # constants, validation (Zod, uses shared/), format
+│   │   ├── utils/                      # constants, validation (Zod, uses shared/), format, share, storyTheme
 │   │   ├── hooks/                      # useDebouncedValue
 │   │   ├── App.jsx  main.jsx  index.css
-│   ├── tests/                          # 92 tests (+ fakeAdminApi.js, fakeStoriesApi.js helpers)
+│   ├── tests/                          # 100 tests (+ fakeAdminApi.js, fakeStoriesApi.js helpers)
 │   ├── index.html
 │   ├── vite.config.js
 │   └── .env.example
@@ -331,7 +331,7 @@ Real values go in `.env` files. These are git-ignored and must never be committe
 | App | Tests | What is covered |
 |-----|-------|-----------------|
 | backend | 117 (11 files) | **`.env.example` starts as-is** (admin disabled) and placeholders are still refused; `TRUST_PROXY` (off by default; with it, visitors behind one proxy get separate rate limits); validation and normalisation; **shared validation** (same schema, limits, messages and slug pattern as the frontend); **public story wall** (only `status: approved` and public columns are queried, paging, invalid paging values, extra query parameters cannot widen the filter; real DB: rejected/pending/pending_review never listed, no contact or consent data); slug generation; API with mocked DB (201, 400, 409, 413, 429, 503, 500 without leaks, slug retry, invalid JSON); **AI moderation** with faked Groq responses (approved, rejected, invalid answers, HTTP errors, network error, timeouts, mock mode, no secrets in logs); **admin auth** (cookie flags, hashed token storage, same 401 for wrong user/password, login rate limit, CSRF Origin/JSON checks, 503 when unconfigured, 401 on every protected route without or with an expired/tampered session); **real PostgreSQL integration** (persistence, unique slug, approved-only public access, `pending_review` on Groq failure, session lifecycle, stats, filters, search, pagination, admin details, approve/reject only awaiting-review stories, public visibility after decisions) |
-| frontend | 92 (10 files) | Validation (incl. **same results as the shared backend schema**), form states, **success screen for every status** (approved/rejected/pending_review/pending/missing/unexpected — never claims approval), **story wall** (loading, stories with caption/category/name/city, links, load more, empty, error + retry, load-more failure, malformed items), **public story page** (found, no caption, not found, invalid link, error + retry), routing, ChaiCup, story service, and the **admin UI against a fake `/api/admin`**: login (incl. wrong credentials), logout, redirects when signed out or expired, no browser storage, stats, status filters, debounced search, pagination, detail view with AI fields, approve/reject |
+| frontend | 100 (10 files) | Validation (incl. **same results as the shared backend schema**), form states, **success screen for every status** (approved/rejected/pending_review/pending/missing/unexpected — never claims approval), **story wall** (loading, stories with caption/category/name/city, View story links and navigation, featured tile, load more, empty, error + retry, load-more failure, malformed items; **Share**: native share with the absolute story URL and no private data, copy fallback with "Link copied!", cancelled share, refused share, copy failure), **public story page** (found, no caption, not found, invalid link, error + retry), routing, ChaiCup, story service, and the **admin UI against a fake `/api/admin`**: login (incl. wrong credentials), logout, redirects when signed out or expired, no browser storage, stats, status filters, debounced search, pagination, detail view with AI fields, approve/reject |
 
 Tests never call the real Groq API: `vitest.config.js` forces `MOCK_AI=true` and blanks `GROQ_API_KEY`, and Groq tests use a fake `fetch`. DB integration tests run against `kadak_chai_test`, which is migrated automatically before tests and wiped between tests. They are skipped when `TEST_DATABASE_URL` is empty, and refuse to run if it points to the dev database.
 
@@ -428,5 +428,6 @@ The project has not been deployed. Before deploying:
 | 2026-12-05 | Admin authentication + dashboard | 18:55 – ~19:09 (AI session S6) | ~0.23 | Timestamps from the Claude Code session, migration name and git commits |
 | 2026-12-05 | Status-aware success screen, live story wall, shared validation | 19:30 – ~19:45 (AI session S7) | ~0.25 | Timestamps from the Claude Code session and git commits |
 | 2026-12-05 | Final quality and submission-readiness audit | 23:18 – ~23:30 (AI session S8) | ~0.2 | Timestamps from the Claude Code session and git commits |
+| 2026-12-05 | Editorial story wall with View story and Share | 23:47 – ~23:56 (AI session S9) | ~0.15 | Timestamps from the Claude Code session and git commits |
 
 **Total so far:** ~1.95 h (AI-assisted sessions only). *The developer should add time spent outside the AI sessions, e.g. reviewing and testing. Only measured time is recorded here.*

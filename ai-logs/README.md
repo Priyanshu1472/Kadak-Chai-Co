@@ -34,6 +34,7 @@ At the end of a session, run this in Claude Code:
 | S6 | `S6-claude-code.md` | Exported 2026-12-05; S1..S5 prefix (540,970 bytes) verified byte-identical and removed |
 | S7 | `S7-claude-code.md` | Exported 2026-12-05; S1..S6 prefix (691,171 bytes) verified byte-identical and removed |
 | S8 | `S8-claude-code.md` | Pending export by developer |
+| S9 | `S9-claude-code.md` | Pending export by developer |
 
 ## Note on S1 / S2
 S1 and S2 happened in one continuous Claude Code conversation, so `/export` produced a single file containing both. A separate S2 export command reported success but wrote no file. The single export was split at the first line of the S2 prompt ("Continue the Kadak Chai Co. …") **without changing any content**; `cat S1-claude-code.md S2-claude-code.md` is byte-identical to the original export. Later exports of this same conversation will again contain earlier sessions; only the new part is kept for each new session file.
