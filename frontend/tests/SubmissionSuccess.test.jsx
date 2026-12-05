@@ -43,6 +43,12 @@ describe('SubmissionSuccess', () => {
     }
   );
 
+  it('scrolls the result into view', () => {
+    vi.mocked(Element.prototype.scrollIntoView).mockClear();
+    renderSuccess({ status: 'rejected' });
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
   it('approved without a reference: no broken link, no reference line', () => {
     renderSuccess({ status: 'approved', referenceId: null });
     expect(screen.queryByRole('link', { name: 'View your story' })).not.toBeInTheDocument();

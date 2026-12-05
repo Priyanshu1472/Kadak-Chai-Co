@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import Button from '../ui/Button.jsx';
 import { CheckIcon, ClockIcon, XCircleIcon } from '../ui/Icons.jsx';
 import { CAMPAIGN_TAG } from '../../utils/constants.js';
@@ -36,9 +37,15 @@ export default function SubmissionSuccess({ referenceId, status, name, onReset }
   const content = CONTENT[status] ?? CONTENT.unknown;
   const showStoryLink = status === 'approved' && referenceId;
   const IconComponent = content.icon;
+  const containerRef = useRef(null);
+
+  // The form is taller than this message: bring the result into view after submitting.
+  useEffect(() => {
+    containerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, []);
 
   return (
-    <div className="animate-fade-up py-6 text-center" role="status">
+    <div ref={containerRef} className="animate-fade-up py-6 text-center" role="status">
       <div className={`mx-auto grid h-16 w-16 place-items-center rounded-full ${content.iconClass}`}>
         <IconComponent className="h-8 w-8" />
       </div>
