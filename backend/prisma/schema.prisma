@@ -1,0 +1,14 @@
+// Prisma schema for Kadak Chai Co. – #MyChaiBreak
+// Docs: https://pris.ly/d/prisma-schema
+//
+// No models yet: data models are added in the next phase, after the
+// campaign requirements are confirmed.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
