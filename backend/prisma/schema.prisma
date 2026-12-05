@@ -15,11 +15,16 @@ datasource db {
   provider = "postgresql"
 }
 
-// Moderation status set by an admin. Values match the frontend constants.
+// Moderation status of an entry.
+// - pending:        just saved, AI moderation not finished yet
+// - approved:       public (decided by the AI, later also by an admin)
+// - rejected:       never public
+// - pending_review: the AI failed, timed out or answered invalidly; a person must decide
 enum EntryStatus {
   pending
   approved
   rejected
+  pending_review
 }
 
 // How the participant can be contacted.
@@ -28,18 +33,27 @@ enum ContactType {
   phone
 }
 
-// State of the AI moderation step (Groq in a later phase; mock for now).
+// State of the AI moderation step (Groq, or the local mock when MOCK_AI=true).
 enum AiStatus {
   pending
   completed
   failed
 }
 
-// What the AI suggests. A person always makes the final decision.
+// What the AI decided ("approved" -> approve, "rejected" -> reject).
+// "review" is kept for compatibility with the existing frontend data.
 enum AiDecision {
   approve
   reject
   review
+}
+
+// Story category suggested by the AI.
+enum AiCategory {
+  funny
+  nostalgic
+  wholesome
+  other
 }
 
 model Entry {
@@ -59,11 +73,14 @@ model Entry {
 
   status      EntryStatus @default(pending)
 
-  // AI moderation placeholders (filled in by the AI phase)
+  // AI moderation results (see src/services/moderationService.js)
   aiStatus     AiStatus    @default(pending) @map("ai_status")
   aiDecision   AiDecision? @map("ai_decision")
   aiScore      Int?        @map("ai_score") @db.SmallInt
   aiReason     String?     @map("ai_reason") @db.VarChar(500)
+  aiCategory   AiCategory? @map("ai_category")
+  // Short public caption, max 12 words (validated in code).
+  aiCaption    String?     @map("ai_caption") @db.VarChar(120)
   aiModel      String?     @map("ai_model") @db.VarChar(100)
   aiReviewedAt DateTime?   @map("ai_reviewed_at")
 
