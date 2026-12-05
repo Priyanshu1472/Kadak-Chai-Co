@@ -1,7 +1,7 @@
 {
   "candidate": "Priyanshu Arora",
   "project": "Kadak Chai Co. – #MyChaiBreak AI Campaign Platform",
-  "total_hours": 1.07,
+  "total_hours": 1.27,
   "sessions": [
     {
       "id": "S1",
@@ -305,6 +305,79 @@
       ],
       "written_by_hand": [
         "Developer created PostgreSQL role kadak_app and database kadak_chai and wrote DATABASE_URL (credentials never shared with the AI)"
+      ]
+    },
+    {
+      "id": "S5",
+      "date": "2026-12-05",
+      "tool": "Claude Code (CLI) + web-fetch helper agent",
+      "model": "claude-opus-5-5",
+      "start_time": "18:29 +05:30",
+      "end_time": "18:41 +05:30",
+      "hours": 0.2,
+      "goal": "AI moderation with Groq: decision/reason/category/caption, Zod validation, pending_review fallback on failure/timeout/invalid answer, MOCK_AI mode, automatic moderation on submit, tests. Also trimmed the S3 log export.",
+      "log_file": "ai-logs/S5-claude-code.md",
+      "commits": [
+        "40b5e31 docs(ai-logs): add trimmed S3 conversation export",
+        "0e9397f feat(backend): add AI moderation fields, pending_review status and AI config",
+        "1183fb2 feat(backend): moderate submissions automatically with Groq (or MOCK_AI)",
+        "485d3e1 test(backend): cover AI moderation (approve, reject, invalid, failures, timeouts, mock)"
+      ],
+      "files": [
+        "ai-logs/S3-claude-code.md",
+        "ai-logs/README.md",
+        "backend/prisma/schema.prisma",
+        "backend/prisma/migrations/20261205130218_ai_moderation/migration.sql",
+        "backend/src/config/env.js",
+        "backend/.env.example",
+        "backend/src/services/moderationService.js",
+        "backend/src/services/entryService.js",
+        "backend/src/controllers/entryController.js",
+        "backend/src/app.js",
+        "backend/vitest.config.js",
+        "backend/tests/moderationService.test.js",
+        "backend/tests/entries.api.test.js",
+        "backend/tests/entries.db.test.js",
+        "README.md",
+        "DEVELOPMENT_LOG.md",
+        "AI_USAGE.md",
+        "AI_SESSIONS.json"
+      ],
+      "kept": [
+        "Groq via built-in fetch with strict JSON schema + Zod validation",
+        "Save-first, then moderate; moderator never throws (pending_review fallback)",
+        "Default model openai/gpt-oss-20b (chosen from Groq docs: production model with strict json_schema support)",
+        "Existing aiDecision enum (approve/reject) kept for compatibility"
+      ],
+      "changed": [
+        "3 existing tests updated on purpose: new entries are now auto-moderated instead of staying pending",
+        "Mocked-DB API tests got a default prisma.entry.update mock so they never reach a real database"
+      ],
+      "rejected": [
+        "Groq SDK dependency (built-in fetch is enough)",
+        "Llama models as default (no strict json_schema support on Groq)"
+      ],
+      "mistakes_caught": [
+        {
+          "mistake": "Stray `python -` in a shell command waited for input until the 120 s timeout; second step did not run",
+          "how_caught": "Tool timeout",
+          "fix": "Stopped task, confirmed no leftover process, verified first step, reran missing step"
+        },
+        {
+          "mistake": "Secret-scan script used `;` inside execSync, which cmd.exe on Windows does not support",
+          "how_caught": "git error: ambiguous argument HEAD;",
+          "fix": "Two separate execSync calls; rerun found no secrets"
+        }
+      ],
+      "verification": {
+        "backend_tests": "80/80 (6 files)",
+        "frontend_tests": "39/39 (7 files)",
+        "frontend_build": "OK",
+        "live_groq": "approved nostalgic story, rejected spam, rejected prompt injection; invalid key -> pending_review (HTTP 401); 5 ms timeout -> pending_review; full POST/GET through running backend OK"
+      },
+      "written_by_hand": [
+        "Developer created the Groq API key and put it in backend/.env (value never seen by the AI)",
+        "Developer ran /export ai-logs/S3-claude-code.md"
       ]
     }
   ]

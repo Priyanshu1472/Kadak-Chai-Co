@@ -1,8 +1,8 @@
 # Kadak Chai Co. – #MyChaiBreak AI Campaign Platform
 
-A full-stack web platform for the Kadak Chai Co. **#MyChaiBreak** campaign. AI features (via the Groq API) are planned for a later phase.
+A full-stack web platform for the Kadak Chai Co. **#MyChaiBreak** campaign. Submitted chai stories are moderated by AI through the Groq API.
 
-> **Status:** Phase 3 (backend) in progress. Story submissions are saved to a **local PostgreSQL** database through the Express API, and approved stories can be read publicly by slug. The admin dashboard still uses **mock data**, and AI moderation is in **pending/mock mode**.
+> **Status:** AI moderation phase. Story submissions are saved to a **local PostgreSQL** database and **moderated automatically by AI (Groq)**. Approved stories can be read publicly by slug; rejected ones never appear. If the AI fails, the story is kept as `pending_review`. The admin dashboard still uses **mock data**, and there is no admin authentication yet.
 
 ---
 
@@ -28,8 +28,8 @@ Base URL in development: `http://localhost:5000/api` (the frontend reaches it th
 | Method & path | Purpose | Success | Errors |
 |---------------|---------|---------|--------|
 | `GET /api/health` | API is running | `200 { status: "ok" }` | – |
-| `POST /api/entries` | Submit a story | `201 { entry: { slug, status: "pending", createdAt }, message }` | `400` validation / invalid JSON, `409` conflict, `413` body too large, `429` rate limit, `503` database unavailable, `500` unexpected |
-| `GET /api/entries/:slug` | Read an **approved** story publicly | `200 { entry: { slug, displayName, city, story, createdAt } }` | `400` invalid slug, `404` missing / pending / rejected (same response, nothing leaks) |
+| `POST /api/entries` | Submit a story; AI moderation runs automatically | `201 { entry: { slug, status, createdAt }, message }`, where `status` is `approved`, `rejected` or `pending_review` (`pending` only if saving the AI result failed) | `400` validation / invalid JSON, `409` conflict, `413` body too large, `429` rate limit, `503` database unavailable, `500` unexpected |
+| `GET /api/entries/:slug` | Read an **approved** story publicly | `200 { entry: { slug, displayName, city, story, category, caption, createdAt } }` | `400` invalid slug, `404` missing / pending / pending_review / rejected (same response, nothing leaks) |
 
 **`POST /api/entries` request body**
 ```json
@@ -51,11 +51,49 @@ Base URL in development: `http://localhost:5000/api` (the frontend reaches it th
 { "error": { "code": "VALIDATION_ERROR", "message": "Please check the highlighted fields.", "details": { "contact": "Enter a valid email or 10-digit mobile number." } } }
 ```
 
-**Privacy:** public responses never include contact details, consent data, status or AI fields. The display name is shortened ("Ananya R."), and slugs use only the first name and city plus a random suffix (`ananya-pune-k3x9q2`).
+**Privacy:** public responses never include contact details, consent data, status, or the AI's decision and reason (only the public `category` and `caption`). The display name is shortened ("Ananya R."), and slugs use only the first name and city plus a random suffix (`ananya-pune-k3x9q2`).
 
 **Security middleware:** `helmet` (security headers), CORS limited to `CLIENT_URL`, a 10 kB JSON body limit, a per-IP submission rate limit (`SUBMISSION_RATE_LIMIT` per 15 min), and a central error handler that never sends stack traces, SQL or connection strings to clients.
 
-**AI moderation:** mock/pending mode. Every new entry gets `aiStatus = "pending"` and empty AI fields (`services/moderationService.js`). Groq is not integrated yet.
+### AI moderation (`backend/src/services/moderationService.js`)
+
+Runs automatically on every `POST /api/entries`:
+
+1. The validated story is **saved first** (status `pending`), so it can never be lost.
+2. **Only the story text** is sent to the AI (no name, city or contact), as a JSON string, with a system prompt that tells the model to treat it as data and ignore instructions inside it.
+3. The AI must answer with JSON:
+
+   | Field | Allowed values |
+   |-------|----------------|
+   | `decision` | `approved` or `rejected` |
+   | `reason` | short explanation (1–300 chars) |
+   | `category` | `funny`, `nostalgic`, `wholesome` or `other` |
+   | `caption` | max **12 words** (required when approved, empty when rejected) |
+
+4. The answer is **validated with Zod**. Unknown fields are dropped.
+5. The result is saved: `status` = the decision, `aiStatus = completed`, `aiDecision` (`approve`/`reject`), `aiReason`, `aiCategory`, `aiCaption`, `aiModel`, `aiReviewedAt`.
+
+| Situation | Result |
+|-----------|--------|
+| AI approves | `approved` → public at `GET /api/entries/:slug` |
+| AI rejects | `rejected` → never public |
+| Groq HTTP error (401, 429, 5xx …), network error, timeout (`GROQ_TIMEOUT_MS`), non-JSON or invalid answer, missing key | `pending_review`, `aiStatus = failed`, `aiReason` says why (e.g. `timeout`, `HTTP 429`). The user still gets 201. |
+
+- **Model:** `openai/gpt-oss-20b` by default (a Groq production model that supports strict JSON-schema output). Change it with `GROQ_MODEL`; models without JSON-schema support automatically use plain JSON mode.
+- **`MOCK_AI=true`:** a local rule-based moderator (no network, no key). It rejects links, emails, phone numbers and a few blocked words, and picks a category from keywords. Automated tests always use it.
+- **Logs** contain only the failure type (e.g. `[moderation] AI moderation failed: timeout`), never the API key, the story or the raw AI output.
+
+#### Groq configuration
+1. Create an API key at https://console.groq.com/keys.
+2. Put it in `backend/.env` (git-ignored), **never** in `.env.example` or code:
+   ```
+   MOCK_AI=false
+   GROQ_API_KEY=<your key>
+   GROQ_MODEL=openai/gpt-oss-20b
+   GROQ_TIMEOUT_MS=10000
+   ```
+3. Restart the backend. If `MOCK_AI=false` and the key is missing, the server refuses to start with a clear message.
+4. To work without a key, set `MOCK_AI=true`.
 
 ---
 
@@ -72,7 +110,7 @@ Base URL in development: `http://localhost:5000/api` (the frontend reaches it th
 | Validation | Zod                                         | 4.6.7 |
 | Security   | helmet, cors, express-rate-limit            | helmet 8.3.0, express-rate-limit 8.7.5 |
 | Testing    | Vitest (+ Supertest backend, Testing Library frontend) | Vitest 5.1.2 |
-| AI         | Groq API                                    | *later phase* |
+| AI         | Groq API (called with Node's built-in `fetch`, no SDK) | model `openai/gpt-oss-20b` (configurable) |
 
 Not used by design: TypeScript, Next.js, MongoDB, Firebase, any cloud database (Neon, Supabase, …).
 
@@ -87,7 +125,7 @@ Browser ──> React (Vite dev server :5173)
            Express API (:5000)
              routes → validate (Zod) → controllers → services → Prisma ──> local PostgreSQL
                                                        │
-                                                       └─> moderationService (mock now, Groq later)
+                                                       └─> moderationService ──> Groq API (or local mock when MOCK_AI=true)
 ```
 
 - **Monorepo, two independent apps:** `frontend/` and `backend/` each have their own `package.json`, dependencies, tests and `.env.example`.
@@ -104,9 +142,13 @@ Browser ──> React (Vite dev server :5173)
 | `contact`, `contactType` | varchar(254), enum `email`/`phone` | private |
 | `story` | varchar(300) | |
 | `consent`, `consentAt` | boolean, timestamp | when consent was given |
-| `status` | enum `pending`/`approved`/`rejected` | default `pending` |
+| `status` | enum `pending`/`approved`/`rejected`/`pending_review` | default `pending`; set by the AI |
 | `aiStatus` | enum `pending`/`completed`/`failed` | default `pending` |
-| `aiDecision`, `aiScore`, `aiReason`, `aiModel`, `aiReviewedAt` | nullable | filled in by the AI phase |
+| `aiDecision` | enum `approve`/`reject`/`review`, nullable | the AI's decision |
+| `aiReason`, `aiModel`, `aiReviewedAt` | nullable | why, which model, when |
+| `aiCategory` | enum `funny`/`nostalgic`/`wholesome`/`other`, nullable | public |
+| `aiCaption` | varchar(120), nullable | public, max 12 words |
+| `aiScore` | smallint, nullable | not used yet |
 | `createdAt`, `updatedAt` | timestamps | |
 
 Indexes: unique `slug`; `(status, created_at)` for future admin listing. Columns use snake_case in PostgreSQL.
@@ -124,13 +166,13 @@ Kadak Chai Co/
 │   │   ├── lib/prisma.js               # shared Prisma Client (pg driver adapter)
 │   │   ├── routes/                     # index.js (/health), entryRoutes.js
 │   │   ├── controllers/entryController.js
-│   │   ├── services/                   # entryService.js, moderationService.js (mock)
+│   │   ├── services/                   # entryService.js, moderationService.js (Groq + mock)
 │   │   ├── middlewares/                # validate, errorHandler, rateLimiter
 │   │   ├── validators/entryValidator.js
 │   │   ├── utils/                      # AppError, slug
 │   │   ├── app.js                      # createApp() (no listen)
 │   │   └── server.js                   # starts the HTTP server
-│   ├── tests/                          # 44 tests (unit, mocked-DB API, real-DB integration)
+│   ├── tests/                          # 80 tests (unit, mocked-DB API, real-DB integration)
 │   ├── prisma.config.js
 │   ├── vitest.config.js
 │   └── .env.example
@@ -223,7 +265,10 @@ Real values go in `.env` files. These are git-ignored and must never be committe
 | `DATABASE_URL` | **yes** | `postgresql://kadak_app:your_password@localhost:5432/kadak_chai?schema=public` | Local PostgreSQL connection (URL-encode special characters in the password) |
 | `TEST_DATABASE_URL` | for DB tests | `postgresql://kadak_app:your_password@localhost:5432/kadak_chai_test?schema=public` | Separate test database. Its name must contain `test` and it must differ from `DATABASE_URL`. Empty means DB tests are skipped. |
 | `SUBMISSION_RATE_LIMIT` | no (default `10`) | `10` | Max submissions per IP per 15 minutes |
-| `GROQ_API_KEY` | later phase | *(empty)* | Groq API key, server-side only |
+| `MOCK_AI` | no (default `false`) | `true` | `true` = local mock moderator, no key needed |
+| `GROQ_API_KEY` | **yes, unless `MOCK_AI=true`** | *(secret)* | Groq API key, server-side only. Never commit it. |
+| `GROQ_MODEL` | no (default `openai/gpt-oss-20b`) | `openai/gpt-oss-20b` | Groq model ID |
+| `GROQ_TIMEOUT_MS` | no (default `10000`) | `10000` | Timeout per Groq request (1000–60000 ms) |
 
 ### `frontend/.env`
 | Variable            | Example | Purpose |
@@ -236,10 +281,10 @@ Real values go in `.env` files. These are git-ignored and must never be committe
 
 | App | Tests | What is covered |
 |-----|-------|-----------------|
-| backend | 44 (5 files) | Validation rules and normalisation; slug generation; API with mocked DB (201, 400, 409, 413, 429, 503, 500 without leaks, slug retry, invalid JSON); **real PostgreSQL integration** (persistence, DB-level unique slug, real duplicate-slug retry, approved-only public access, column limits) |
+| backend | 80 (6 files) | Validation rules and normalisation; slug generation; API with mocked DB (201, 400, 409, 413, 429, 503, 500 without leaks, slug retry, invalid JSON); **AI moderation** with faked Groq responses (approved, rejected, 8 kinds of invalid answer, HTTP 400/401/429/500/503, network error, request and body timeouts, missing key, mock mode, no secrets in logs); **real PostgreSQL integration** (persistence with AI result, unique slug, duplicate-slug retry, approved-only public access, rejected never public, `pending_review` on Groq failure/timeout, pre-AI rows still compatible, column limits) |
 | frontend | 39 (7 files) | Validation, mock admin service, form states, routing, dashboard filters, ChaiCup, and the real story service (request shape, error mapping) |
 
-DB integration tests run against `kadak_chai_test`, which is migrated automatically before tests and wiped between tests. They are skipped when `TEST_DATABASE_URL` is empty, and refuse to run if it points to the dev database.
+Tests never call the real Groq API: `vitest.config.js` forces `MOCK_AI=true` and blanks `GROQ_API_KEY`, and Groq tests use a fake `fetch`. DB integration tests run against `kadak_chai_test`, which is migrated automatically before tests and wiped between tests. They are skipped when `TEST_DATABASE_URL` is empty, and refuse to run if it points to the dev database.
 
 ---
 
@@ -266,15 +311,27 @@ DB integration tests run against `kadak_chai_test`, which is migrated automatica
 | Frontend `storyService` keeps the old `{ id, status }` contract | The completed form and success screen did not have to change. |
 | `apiClient` treats a 5xx without our JSON body as "server not responding" | With the backend stopped, the Vite proxy returns an empty 500; users get a clear message instead of a generic one. |
 | Tailwind v4 via `@tailwindcss/vite`, self-hosted fonts, inline SVG icons and cup | Fewer config files and dependencies; no third-party requests at runtime. |
+| AI moderation saves the story **before** calling the AI | A Groq outage or crash can never lose a submission. |
+| The moderator never throws; failures become `pending_review` | One clear state for "a person must check this", instead of errors shown to the user. |
+| Only the story text goes to Groq, as a JSON string | Data minimisation (no names or contacts sent to a third party) and a clear boundary against prompt injection. |
+| Strict JSON-schema output **and** Zod validation | The schema makes valid answers very likely; Zod makes sure nothing invalid is ever saved. |
+| Built-in `fetch` + `AbortSignal.timeout` instead of the Groq SDK | No new dependency; the timeout also covers reading the response. |
+| Default model `openai/gpt-oss-20b` | A Groq production model with strict JSON-schema support, low cost and fast (~0.4–0.7 s per story in the live check). |
+| `MOCK_AI` must be set explicitly; no key + `MOCK_AI=false` stops the server | A missing key is noticed at startup instead of silently sending every story to `pending_review`. |
+| Existing `aiDecision` values (`approve`/`reject`) kept; AI's `approved`/`rejected` mapped onto them | Compatible with the existing data and frontend constants. |
 | Mock admin login (demo mode) | No admin API exists yet. **This is not security** and must be replaced. |
 
 ---
 
 ## Unfinished Work / Known Issues
 
-- **No admin API yet:** the dashboard, detail page and approve/reject still use mock data in the frontend. There is no endpoint to list or moderate entries; approving currently requires a direct database update.
+- **No admin API yet:** the dashboard, detail page and approve/reject still use mock data. There is no endpoint to list entries or to review `pending_review` entries; a manual decision currently requires a direct database update.
+- **No automatic retry** of AI moderation for `pending_review` entries (or for `pending` entries saved before this phase).
+- **The success screen text is unchanged** ("Our team will review it soon"), even when the AI approved or rejected the story instantly. The frontend design was not to be changed; the API already returns the real status and a matching `message`.
+- **AI decisions are final** for now (approved stories go public immediately); there is no human check of approved stories.
+- **The Groq call is synchronous**, so a submission can take up to `GROQ_TIMEOUT_MS` (default 10 s) when Groq is slow.
+- The mock moderator's rules are simple keyword checks, meant only for development and tests.
 - **No real authentication:** the admin login is a UI mock. Real auth must be added before admin endpoints exist.
-- **AI moderation is mock/pending only;** the Groq integration has not started.
 - **No public story-wall page** that uses `GET /api/entries/:slug` yet (the endpoint exists and is tested).
 - **Validation rules are duplicated** in `frontend/src/utils/validation.js` and `backend/src/validators/entryValidator.js`; they must be kept in sync by hand.
 - **The rate limiter uses in-memory storage:** limits reset on restart and aren't shared across multiple server instances.
@@ -283,7 +340,7 @@ DB integration tests run against `kadak_chai_test`, which is migrated automatica
 - No linting/formatting (ESLint/Prettier) configured yet.
 - Production JS bundle is ~403 kB (124 kB gzip); no route-level code splitting yet.
 - Favicon is SVG only (no `.ico`/PNG or `apple-touch-icon`).
-- `ai-logs/S3-claude-code.md` and `ai-logs/S4-claude-code.md` must be exported by the developer (see `ai-logs/README.md`).
+- `ai-logs/S4-claude-code.md` and `ai-logs/S5-claude-code.md` must be exported by the developer (see `ai-logs/README.md`).
 
 ---
 
@@ -295,5 +352,6 @@ DB integration tests run against `kadak_chai_test`, which is migrated automatica
 | 2026-12-05 | Phase 1: frontend UI | 14:21 – ~14:42 (AI session S2) | ~0.35 | Timestamps from the Claude Code session and git commits |
 | 2026-12-05 | Phase 1: favicon + hero cup redesign | 14:57 – ~15:08 (AI session S3) | ~0.18 | Timestamps from the Claude Code session and git commits |
 | 2026-12-05 | Phase 3: backend (entries API, PostgreSQL) | 16:03 – ~16:28 (AI session S4, including the developer's database setup pause) | ~0.42 | Timestamps from the Claude Code session, migration name and git commits |
+| 2026-12-05 | AI moderation (Groq) | 18:29 – ~18:41 (AI session S5) | ~0.20 | Timestamps from the Claude Code session, migration name and git commits |
 
-**Total so far:** ~1.07 h (AI-assisted sessions only). *The developer should add time spent outside the AI sessions, e.g. reviewing and testing. Only measured time is recorded here.*
+**Total so far:** ~1.27 h (AI-assisted sessions only). *The developer should add time spent outside the AI sessions, e.g. reviewing and testing. Only measured time is recorded here.*
