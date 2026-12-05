@@ -1,13 +1,20 @@
 // API tests with the database MOCKED (vi.spyOn on the Prisma client).
 // They cover HTTP behaviour and error handling without needing PostgreSQL.
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { prisma } from '../src/lib/prisma.js';
+import { createModerator } from '../src/services/moderationService.js';
 import { prismaConnectionError, prismaUniqueError, validEntry } from './helpers.js';
 
 const app = createApp();
-const created = { slug: 'ananya-pune-abc123', status: 'pending', createdAt: new Date('2026-12-05T10:00:00Z') };
+const created = { id: '00000000-0000-4000-8000-000000000001', slug: 'ananya-pune-abc123', status: 'pending', createdAt: new Date('2026-12-05T10:00:00Z') };
+const { id: _id, ...publicCreated } = created;
+
+beforeEach(() => {
+  // Default: saving the AI result succeeds and returns the new status.
+  vi.spyOn(prisma.entry, 'update').mockImplementation(async ({ data }) => ({ ...publicCreated, status: data.status }));
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -24,18 +31,27 @@ describe('POST /api/entries', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it('creates a pending entry (201) with server-controlled fields', async () => {
+  it('saves the entry first, then moderates it automatically (201, mock AI approves)', async () => {
     const create = vi.spyOn(prisma.entry, 'create').mockResolvedValue(created);
     const res = await request(app)
       .post('/api/entries')
-      .send({ ...validEntry, status: 'approved', aiDecision: 'approve' });
+      .send({ ...validEntry, status: 'approved', aiDecision: 'approve', aiCaption: 'hacked' });
 
     expect(res.status).toBe(201);
-    expect(res.body.entry).toEqual({ ...created, createdAt: created.createdAt.toISOString() });
+    // The internal id is never returned.
+    expect(res.body.entry).toEqual({ ...publicCreated, status: 'approved', createdAt: created.createdAt.toISOString() });
+    expect(res.body.message).toMatch(/approved/);
 
+    // Client-sent status / AI fields are ignored when creating.
     const { data } = create.mock.calls[0][0];
-    expect(data).toMatchObject({ contact: 'ananya@example.com', contactType: 'email', aiStatus: 'pending', aiDecision: null });
-    expect(data).not.toHaveProperty('status'); // DB default "pending" is used
+    expect(data).toMatchObject({ contact: 'ananya@example.com', contactType: 'email' });
+    for (const key of ['status', 'aiStatus', 'aiDecision', 'aiCaption']) expect(data).not.toHaveProperty(key);
+
+    // The AI result is saved on the same row.
+    const update = prisma.entry.update.mock.calls[0][0];
+    expect(update.where).toEqual({ id: created.id });
+    expect(update.data).toMatchObject({ status: 'approved', aiStatus: 'completed', aiDecision: 'approve', aiModel: 'mock' });
+    expect(update.data.aiCaption).not.toBe('hacked');
     expect(data.slug).toMatch(/^ananya-pune-[a-z0-9]{6}$/);
     expect(data.consentAt).toBeInstanceOf(Date);
   });
@@ -109,6 +125,52 @@ describe('POST /api/entries', () => {
   });
 });
 
+describe('POST /api/entries: AI moderation', () => {
+  it('passes ONLY the story text to the moderator', async () => {
+    vi.spyOn(prisma.entry, 'create').mockResolvedValue(created);
+    const moderateStory = vi.fn().mockResolvedValue({ status: 'rejected', aiStatus: 'completed' });
+    const res = await request(createApp({ moderateStory })).post('/api/entries').send(validEntry);
+
+    expect(moderateStory).toHaveBeenCalledExactlyOnceWith(validEntry.story);
+    expect(res.status).toBe(201);
+    expect(res.body.entry.status).toBe('rejected');
+    expect(res.body.message).toMatch(/does not meet/);
+  });
+
+  it('keeps the submission as pending_review when Groq fails', async () => {
+    vi.spyOn(prisma.entry, 'create').mockResolvedValue(created);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 500 }));
+    const moderateStory = createModerator({ mockAi: false, apiKey: 'test-key', model: 'openai/gpt-oss-20b', timeoutMs: 1000, logger: { warn: () => {} } });
+
+    const res = await request(createApp({ moderateStory })).post('/api/entries').send(validEntry);
+    expect(res.status).toBe(201);
+    expect(res.body.entry.status).toBe('pending_review');
+    expect(res.body.message).toMatch(/reviewed by our team/);
+    expect(prisma.entry.update.mock.calls[0][0].data).toMatchObject({ status: 'pending_review', aiStatus: 'failed' });
+  });
+
+  it('still answers 201 if saving the AI result fails (the story is already stored)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(prisma.entry, 'create').mockResolvedValue(created);
+    prisma.entry.update.mockRejectedValue(prismaConnectionError());
+
+    const res = await request(app).post('/api/entries').send(validEntry);
+    expect(res.status).toBe(201);
+    expect(res.body.entry).toEqual({ ...publicCreated, createdAt: created.createdAt.toISOString() });
+  });
+
+  it('does not call the AI when validation or saving fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const moderateStory = vi.fn();
+    const testApp = createApp({ moderateStory });
+
+    await request(testApp).post('/api/entries').send({ ...validEntry, consent: false }).expect(400);
+    vi.spyOn(prisma.entry, 'create').mockRejectedValue(prismaConnectionError());
+    await request(testApp).post('/api/entries').send(validEntry).expect(503);
+    expect(moderateStory).not.toHaveBeenCalled();
+  });
+});
+
 describe('GET /api/entries/:slug', () => {
   it('returns only public fields of an approved entry', async () => {
     const findFirst = vi.spyOn(prisma.entry, 'findFirst').mockResolvedValue({
@@ -116,6 +178,8 @@ describe('GET /api/entries/:slug', () => {
       fullName: 'Ananya Rao',
       city: 'Pune',
       story: validEntry.story,
+      aiCategory: 'funny',
+      aiCaption: 'Monday, fixed by chai',
       createdAt: new Date('2026-12-05T10:00:00Z'),
     });
     const res = await request(app).get('/api/entries/ananya-pune-abc123');
@@ -126,6 +190,8 @@ describe('GET /api/entries/:slug', () => {
       displayName: 'Ananya R.',
       city: 'Pune',
       story: validEntry.story,
+      category: 'funny',
+      caption: 'Monday, fixed by chai',
       createdAt: '2026-12-05T10:00:00.000Z',
     });
     expect(findFirst.mock.calls[0][0].where).toEqual({ slug: 'ananya-pune-abc123', status: 'approved' });

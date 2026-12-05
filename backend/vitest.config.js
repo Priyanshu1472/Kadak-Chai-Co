@@ -18,6 +18,9 @@ export default defineConfig({
       NODE_ENV: 'test',
       DATABASE_URL: testDatabaseUrl ?? 'postgresql://unused:unused@localhost:5432/unused_test',
       SUBMISSION_RATE_LIMIT: '1000',
+      // Tests NEVER call the real Groq API: mock moderator, and the real key from .env is blanked.
+      MOCK_AI: 'true',
+      GROQ_API_KEY: '',
     },
   },
 });
