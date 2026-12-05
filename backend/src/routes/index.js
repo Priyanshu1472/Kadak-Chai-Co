@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { createEntryRoutes } from './entryRoutes.js';
+import { createAdminRoutes } from './adminRoutes.js';
 
 export function createRoutes(options) {
   const router = Router();
@@ -10,5 +11,6 @@ export function createRoutes(options) {
   });
 
   router.use('/entries', createEntryRoutes(options));
+  router.use('/admin', createAdminRoutes(options));
   return router;
 }
