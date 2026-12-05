@@ -3,10 +3,13 @@ import { Link, useParams } from 'react-router-dom';
 import Alert from '../components/ui/Alert.jsx';
 import Button from '../components/ui/Button.jsx';
 import Spinner from '../components/ui/Spinner.jsx';
+import ShareButton from '../components/ui/ShareButton.jsx';
 import { ArrowLeftIcon, MapPinIcon } from '../components/ui/Icons.jsx';
 import { getStory } from '../services/storyService.js';
 import { formatDate, getInitials } from '../utils/format.js';
-import { AI_CATEGORY_LABELS, CAMPAIGN_TAG } from '../utils/constants.js';
+import { storyUrl } from '../utils/share.js';
+import { themeFor } from '../utils/storyTheme.js';
+import { AI_CATEGORY_LABELS, BRAND_NAME, CAMPAIGN_TAG } from '../utils/constants.js';
 
 // Public page for ONE approved story (/stories/:slug). Pending, pending_review
 // and rejected stories are "not found": the API never returns them.
@@ -31,6 +34,18 @@ export default function StoryPage() {
   }, [slug, attempt]);
 
   const { loading, story, notFound, error } = state;
+  const title = story ? story.caption || `${story.displayName}'s chai break` : '';
+  const theme = themeFor(story?.category);
+
+  // Browser tab title for this story (restored when leaving the page).
+  useEffect(() => {
+    if (!title) return undefined;
+    const previous = document.title;
+    document.title = `${title} · ${CAMPAIGN_TAG} · ${BRAND_NAME}`;
+    return () => {
+      document.title = previous;
+    };
+  }, [title]);
 
   return (
     <section className="bg-cream-50 py-16 sm:py-20">
@@ -69,30 +84,48 @@ export default function StoryPage() {
         )}
 
         {story && (
-          <article className="mt-8 animate-fade-up rounded-3xl bg-white p-6 shadow-xl shadow-chai-700/5 ring-1 ring-brew-900/5 sm:p-10">
-            {AI_CATEGORY_LABELS[story.category] && (
-              <span className="rounded-full bg-cream-100 px-2.5 py-1 text-xs font-medium text-chai-700">
-                {AI_CATEGORY_LABELS[story.category]}
-              </span>
-            )}
-            <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
-              {story.caption || `${story.displayName}'s chai break`}
-            </h1>
-            <blockquote className="mt-6 border-l-4 border-chai-400 pl-4 font-display text-xl leading-relaxed text-brew-900">
-              {story.story}
-            </blockquote>
-            <div className="mt-8 flex items-center gap-3 border-t border-brew-900/5 pt-5">
-              <span className="grid h-11 w-11 place-items-center rounded-full bg-gradient-to-br from-chai-300 to-chai-500 text-sm font-bold text-white">
-                {getInitials(story.displayName)}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold text-brew-900">{story.displayName}</p>
-                <p className="flex items-center gap-1 text-sm text-brew-900/55">
-                  <MapPinIcon className="h-3.5 w-3.5" /> {story.city}
-                  {story.createdAt && <span aria-hidden="true">·</span>}
-                  {story.createdAt && formatDate(story.createdAt)}
-                </p>
+          <article
+            className={`relative mt-8 animate-fade-up overflow-hidden rounded-3xl p-6 shadow-xl shadow-chai-700/10 sm:p-10 ${theme.card}`}
+          >
+            {/* Chai-cup ring, as on the story wall */}
+            <span
+              className={`pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full border-[12px] border-current ${theme.accent}`}
+              aria-hidden="true"
+            />
+            <div className="relative flex flex-wrap items-center gap-2">
+              <span className={`text-xs font-semibold uppercase tracking-[0.2em] ${theme.muted}`}>A {CAMPAIGN_TAG} story</span>
+              {AI_CATEGORY_LABELS[story.category] && (
+                <span className={`rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider ${theme.chip}`}>
+                  {AI_CATEGORY_LABELS[story.category]}
+                </span>
+              )}
+            </div>
+            <h1 className="relative mt-5 text-3xl font-semibold leading-tight tracking-tight sm:text-5xl">{title}</h1>
+            <span className={`relative mt-6 block h-12 font-display text-8xl leading-none ${theme.accent}`} aria-hidden="true">
+              &ldquo;
+            </span>
+            <blockquote className={`relative font-display text-xl leading-relaxed sm:text-2xl ${theme.muted}`}>{story.story}</blockquote>
+            <div className="relative mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-current/10 pt-5">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-sm font-bold ${theme.avatar}`} aria-hidden="true">
+                  {getInitials(story.displayName)}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">{story.displayName}</p>
+                  <p className={`flex items-center gap-1 text-sm ${theme.muted}`}>
+                    <MapPinIcon className="h-3.5 w-3.5" /> {story.city}
+                    {story.createdAt && <span aria-hidden="true">·</span>}
+                    {story.createdAt && formatDate(story.createdAt)}
+                  </p>
+                </div>
               </div>
+              <ShareButton
+                url={storyUrl(story.slug)}
+                title={`${story.displayName}'s ${CAMPAIGN_TAG} story`}
+                text={`${title} ${CAMPAIGN_TAG}`}
+                label="Share this story"
+                tone={theme.tone}
+              />
             </div>
           </article>
         )}

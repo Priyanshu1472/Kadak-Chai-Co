@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -14,7 +14,24 @@ function renderAt(path) {
   return userEvent.setup();
 }
 
-const wall = () => screen.getByRole('heading', { name: /chai breaks worth sharing/i }).closest('section');
+const wall = () => screen.getByRole('heading', { name: /real cups\. real moments\./i }).closest('section');
+const origin = window.location.origin;
+
+// jsdom has no Web Share API; userEvent.setup() installs its own clipboard,
+// so these mocks are installed AFTER rendering.
+function mockNativeShare(impl = () => Promise.resolve()) {
+  const share = vi.fn(impl);
+  Object.defineProperty(navigator, 'share', { value: share, configurable: true, writable: true });
+  return share;
+}
+function mockClipboard(impl = () => Promise.resolve()) {
+  const writeText = vi.fn(impl);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true, writable: true });
+  return writeText;
+}
+afterEach(() => {
+  delete navigator.share;
+});
 
 describe('story wall (home page)', () => {
   it('shows a loading state, then real stories with caption, category, name and city', async () => {
@@ -33,11 +50,110 @@ describe('story wall (home page)', () => {
     expect(screen.queryByText('Ananya R.')).not.toBeInTheDocument();
   });
 
-  it('links every card to its public story page', async () => {
-    installFakeStoriesApi({ stories: [makeStory(1), makeStory(2)] });
+  it('gives every card a "View story" link to its own public page', async () => {
+    installFakeStoriesApi({ stories: [makeStory(1), makeStory(2), makeStory(3)] });
     renderAt('/');
-    const link = await within(wall()).findByRole('link', { name: "Read Person2 K.'s story from City2" });
-    expect(link).toHaveAttribute('href', '/stories/story-2-abc2');
+    await within(wall()).findByText('Caption 3');
+    for (const n of [1, 2, 3]) {
+      const link = within(wall()).getByRole('link', { name: `View Person${n} K.'s story` });
+      expect(link).toHaveAttribute('href', `/stories/story-${n}-abc${n}`);
+      expect(link).toHaveTextContent('View story');
+    }
+    expect(within(wall()).getAllByRole('button', { name: /^Share Person\d K\.'s story$/ })).toHaveLength(3);
+  });
+
+  it('"View story" opens the story page', async () => {
+    installFakeStoriesApi({ stories: [makeStory(1), makeStory(2, { caption: 'Second caption' })] });
+    const user = renderAt('/');
+    await user.click(await within(wall()).findByRole('link', { name: "View Person2 K.'s story" }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Second caption' })).toBeInTheDocument();
+  });
+
+  it('features the newest story and shows how many stories are on the wall', async () => {
+    installFakeStoriesApi({ stories: Array.from({ length: 8 }, (_, i) => makeStory(i + 1)) });
+    renderAt('/');
+    await within(wall()).findByText('Caption 1');
+    const [first, second] = within(wall()).getAllByRole('article');
+    expect(within(first).getByText(/fresh from the kettle/i)).toBeInTheDocument();
+    expect(within(second).queryByText(/fresh from the kettle/i)).not.toBeInTheDocument();
+    expect(within(wall()).getByText('8')).toBeInTheDocument();
+    expect(within(wall()).getByText(/stories on the wall/i)).toBeInTheDocument();
+    // Category labels on the cards
+    expect(within(first).getByText('Wholesome')).toBeInTheDocument();
+  });
+
+  it('shares the STORY url with the native share sheet when available', async () => {
+    installFakeStoriesApi({ stories: [makeStory(1), makeStory(2, { caption: 'Chai saves Monday' })] });
+    const user = renderAt('/');
+    await within(wall()).findByText('Chai saves Monday');
+    const share = mockNativeShare();
+    const writeText = mockClipboard();
+
+    await user.click(within(wall()).getByRole('button', { name: "Share Person2 K.'s story" }));
+    expect(share).toHaveBeenCalledTimes(1);
+    const data = share.mock.calls[0][0];
+    expect(data.url).toBe(`${origin}/stories/story-2-abc2`);
+    expect(data.url).not.toBe(`${origin}/`);
+    expect(data.title).toBe("Person2 K.'s #MyChaiBreak story");
+    expect(data.text).toContain('Chai saves Monday');
+    // Only public data is shared.
+    expect(JSON.stringify(data)).not.toMatch(/@|contact|consent/i);
+    expect(writeText).not.toHaveBeenCalled();
+    expect(within(wall()).queryByText('Link copied!')).not.toBeInTheDocument();
+  });
+
+  it('copies the story url and shows "Link copied!" when native sharing is unavailable', async () => {
+    installFakeStoriesApi({ stories: [makeStory(1)] });
+    const user = renderAt('/');
+    await within(wall()).findByText('Caption 1');
+    const writeText = mockClipboard();
+
+    const button = within(wall()).getByRole('button', { name: "Share Person1 K.'s story" });
+    await user.click(button);
+    expect(writeText).toHaveBeenCalledWith(`${origin}/stories/story-1-abc1`);
+    expect(button).toHaveTextContent('Link copied!');
+    expect(screen.getAllByText('Link copied!').length).toBeGreaterThan(0);
+  });
+
+  it('does nothing more when the user cancels the share sheet', async () => {
+    installFakeStoriesApi({ stories: [makeStory(1)] });
+    const user = renderAt('/');
+    await within(wall()).findByText('Caption 1');
+    const share = mockNativeShare(() => Promise.reject(new DOMException('cancelled', 'AbortError')));
+    const writeText = mockClipboard();
+
+    const button = within(wall()).getByRole('button', { name: "Share Person1 K.'s story" });
+    await user.click(button);
+    expect(share).toHaveBeenCalled();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(button).toHaveTextContent('Share');
+  });
+
+  it('falls back to copying when native sharing fails', async () => {
+    installFakeStoriesApi({ stories: [makeStory(1)] });
+    const user = renderAt('/');
+    await within(wall()).findByText('Caption 1');
+    mockNativeShare(() => Promise.reject(new DOMException('not allowed', 'NotAllowedError')));
+    const writeText = mockClipboard();
+
+    const button = within(wall()).getByRole('button', { name: "Share Person1 K.'s story" });
+    await user.click(button);
+    expect(writeText).toHaveBeenCalledWith(`${origin}/stories/story-1-abc1`);
+    expect(button).toHaveTextContent('Link copied!');
+  });
+
+  it('says so when the link cannot be copied', async () => {
+    installFakeStoriesApi({ stories: [makeStory(1)] });
+    const user = renderAt('/');
+    await within(wall()).findByText('Caption 1');
+    mockClipboard(() => Promise.reject(new Error('denied')));
+    document.execCommand = vi.fn(() => false);
+
+    const button = within(wall()).getByRole('button', { name: "Share Person1 K.'s story" });
+    await user.click(button);
+    expect(button).toHaveTextContent("Couldn't copy");
+    expect(screen.getByText(/the link is .*\/stories\/story-1-abc1/i)).toBeInTheDocument();
+    delete document.execCommand;
   });
 
   it('loads more stories until there are no more', async () => {
@@ -96,6 +212,19 @@ describe('public story page (/stories/:slug)', () => {
     expect(screen.getByText('Story number 3 about a lovely cup of chai.')).toBeInTheDocument();
     expect(screen.getByText('Person3 K.')).toBeInTheDocument();
     expect(screen.getByText('Nostalgic')).toBeInTheDocument();
+  });
+
+  it('has a Share button for its own url and sets the tab title', async () => {
+    installFakeStoriesApi({ stories: [makeStory(3, { caption: 'Old memories, fresh chai' })] });
+    const user = renderAt('/stories/story-3-abc3');
+    await screen.findByRole('heading', { level: 1, name: 'Old memories, fresh chai' });
+    expect(document.title).toContain('Old memories, fresh chai');
+    expect(screen.getByText(/a #mychaibreak story/i)).toBeInTheDocument();
+    const writeText = mockClipboard();
+
+    await user.click(screen.getByRole('button', { name: /share this story/i }));
+    expect(writeText).toHaveBeenCalledWith(`${origin}/stories/story-3-abc3`);
+    expect(screen.getByRole('button', { name: /link copied!/i })).toBeInTheDocument();
   });
 
   it('falls back to a title when there is no caption', async () => {
