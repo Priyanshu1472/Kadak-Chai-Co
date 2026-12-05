@@ -46,7 +46,7 @@ export default function StoryForm() {
     setStatus('submitting');
     try {
       const response = await submitStory(check.data);
-      setResult({ referenceId: response.id, name: check.data.fullName });
+      setResult({ referenceId: response.id, status: response.status, name: check.data.fullName });
       setStatus('success');
     } catch (error) {
       setServerError(error.message || 'Something went wrong. Please try again.');
@@ -62,7 +62,9 @@ export default function StoryForm() {
   }
 
   if (status === 'success' && result) {
-    return <SubmissionSuccess referenceId={result.referenceId} name={result.name} onReset={handleReset} />;
+    return (
+      <SubmissionSuccess referenceId={result.referenceId} status={result.status} name={result.name} onReset={handleReset} />
+    );
   }
 
   const isSubmitting = status === 'submitting';

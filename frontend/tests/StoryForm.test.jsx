@@ -66,6 +66,23 @@ describe('StoryForm', () => {
     expect(submitStory).toHaveBeenCalledWith(expect.objectContaining({ fullName: 'Ananya Rao', consent: true }));
   });
 
+  it('passes the status returned by the API to the success screen', async () => {
+    vi.mocked(submitStory).mockResolvedValue({ id: 'ananya-pune-abc123', status: 'approved' });
+    const user = renderForm();
+    await fillValidForm(user);
+    await user.click(screen.getByRole('button', { name: /submit my story/i }));
+    expect(await screen.findByText('Your story is live, Ananya!')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View your story' })).toHaveAttribute('href', '/stories/ananya-pune-abc123');
+  });
+
+  it('shows the rejection message when the API rejects the story', async () => {
+    vi.mocked(submitStory).mockResolvedValue({ id: 'ananya-pune-abc123', status: 'rejected' });
+    const user = renderForm();
+    await fillValidForm(user);
+    await user.click(screen.getByRole('button', { name: /submit my story/i }));
+    expect(await screen.findByText(/couldn't approve this story/i)).toBeInTheDocument();
+  });
+
   it('shows an error and keeps the answers when submission fails', async () => {
     vi.mocked(submitStory).mockRejectedValue(new Error('Network error.'));
     const user = renderForm();
